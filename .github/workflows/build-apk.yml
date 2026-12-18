@@ -68,6 +68,64 @@ jobs:
         with:
           cache-provider: basic
 
+      - name: Prepare google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            TRIMMED="$(printf '%s' "$GOOGLE_SERVICES_JSON" | sed 's/^[[:space:]]*//')"
+            if printf '%s' "$TRIMMED" | grep -q '^{'; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            else
+              printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '\r\n ' | base64 --decode > app/google-services.json
+            fi
+            if ! jq -e '.project_info.project_id and (.client | length > 0)' app/google-services.json > /dev/null 2>&1; then
+              echo "::error::GOOGLE_SERVICES_JSON secret is not valid Firebase google-services.json"
+              exit 1
+            fi
+            echo "Firebase config: Using GOOGLE_SERVICES_JSON repository secret" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f app/google-services.json ]; then
+            echo "Firebase config: Using app/google-services.json from repository" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat > app/google-services.json <<'EOF'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "artho-ci-placeholder"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+                  "android_client_info": {
+                    "package_name": "com.aistudio.artho.k7m9px"
+                  }
+                },
+                "oauth_client": [
+                  {
+                    "client_id": "000000000000-placeholder.apps.googleusercontent.com",
+                    "client_type": 3
+                  }
+                ],
+                "api_key": [
+                  {
+                    "current_key": "placeholder-ci-key-not-a-real-secret"
+                  }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": []
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          EOF
+            echo "::notice::app/google-services.json not found; using ephemeral CI placeholder so the offline APK builds. Add GOOGLE_SERVICES_JSON secret for Google Sign-In and Cloud Sync."
+            echo "Firebase config: Placeholder used (offline mode works; add GOOGLE_SERVICES_JSON secret for Google Sign-In & Cloud Sync)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
