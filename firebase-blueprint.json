@@ -1,0 +1,136 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User preferences and cloud profile metadata for ARTHO.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "preferredLanguage": { "type": "string", "enum": ["en", "bn"], "description": "Selected UI language." },
+        "currencySymbolMode": { "type": "string", "enum": ["symbol", "code"], "description": "BDT display mode: symbol (৳) or code (BDT)." },
+        "themeMode": { "type": "string", "enum": ["system", "light", "dark"], "description": "App theme preference." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "displayName", "preferredLanguage", "currencySymbolMode", "themeMode", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Income or expense record stored in integer minor units (poisha).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "type": { "type": "string", "enum": ["EXPENSE", "INCOME"], "description": "Transaction type." },
+        "amountMinor": { "type": "integer", "description": "Positive amount in minor units (poisha)." },
+        "currencyCode": { "type": "string", "description": "ISO currency code, default BDT." },
+        "categoryId": { "type": "string", "description": "Category identifier." },
+        "transactionDateMillis": { "type": "integer", "description": "Epoch milliseconds of the transaction date." },
+        "note": { "type": "string", "description": "Optional note." },
+        "updatedAtMillis": { "type": "integer", "description": "Client mutation epoch millis for offline conflict resolution." },
+        "deletedAtMillis": { "type": "integer", "description": "Soft-delete tombstone epoch millis when deleted." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "type", "amountMinor", "currencyCode", "categoryId", "transactionDateMillis", "note", "updatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Default or custom income/expense category.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "nameKey": { "type": "string", "description": "Localization key for built-in categories." },
+        "customName": { "type": "string", "description": "User-defined category label." },
+        "type": { "type": "string", "enum": ["EXPENSE", "INCOME"], "description": "Category type." },
+        "iconKey": { "type": "string", "description": "Material icon identifier." },
+        "colorHex": { "type": "integer", "description": "ARGB color integer." },
+        "defaultItem": { "type": "boolean", "description": "Whether built-in default category." },
+        "archived": { "type": "boolean", "description": "Whether archived." },
+        "updatedAtMillis": { "type": "integer", "description": "Client mutation epoch millis." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "type", "iconKey", "colorHex", "defaultItem", "archived", "updatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "Budget": {
+      "title": "Budget",
+      "description": "Monthly overall or category spending limit.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "categoryId": { "type": "string", "description": "Optional category ID; omitted for overall monthly budget." },
+        "amountMinor": { "type": "integer", "description": "Budget limit in minor units (poisha)." },
+        "currencyCode": { "type": "string", "description": "ISO currency code." },
+        "yearMonth": { "type": "string", "description": "Target month formatted YYYY-MM." },
+        "alertThresholdPercent": { "type": "integer", "description": "Alert percentage threshold (1-100)." },
+        "updatedAtMillis": { "type": "integer", "description": "Client mutation epoch millis." },
+        "deletedAtMillis": { "type": "integer", "description": "Soft-delete tombstone epoch millis." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "amountMinor", "currencyCode", "yearMonth", "alertThresholdPercent", "updatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "SavingsGoal": {
+      "title": "SavingsGoal",
+      "description": "User savings goal target and accumulated amount.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "title": { "type": "string", "description": "Goal title." },
+        "targetAmountMinor": { "type": "integer", "description": "Target amount in minor units (poisha)." },
+        "savedAmountMinor": { "type": "integer", "description": "Current saved amount in minor units." },
+        "targetDateMillis": { "type": "integer", "description": "Optional target completion date millis." },
+        "iconKey": { "type": "string", "description": "Icon key." },
+        "updatedAtMillis": { "type": "integer", "description": "Client mutation epoch millis." },
+        "deletedAtMillis": { "type": "integer", "description": "Soft-delete tombstone epoch millis." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "title", "targetAmountMinor", "savedAmountMinor", "iconKey", "updatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "GoalContribution": {
+      "title": "GoalContribution",
+      "description": "Individual contribution toward a savings goal.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "goalId": { "type": "string", "description": "Parent savings goal ID." },
+        "amountMinor": { "type": "integer", "description": "Contribution amount in minor units." },
+        "contributionDateMillis": { "type": "integer", "description": "Contribution epoch millis." },
+        "note": { "type": "string", "description": "Optional note." },
+        "updatedAtMillis": { "type": "integer", "description": "Client mutation epoch millis." },
+        "deletedAtMillis": { "type": "integer", "description": "Soft-delete tombstone epoch millis." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "goalId", "amountMinor", "contributionDateMillis", "note", "updatedAtMillis", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile and preference settings."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "User income and expense transactions."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "User categories."
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/Budget" },
+      "description": "User monthly budgets."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/SavingsGoal" },
+      "description": "User savings goals."
+    },
+    "/users/{userId}/goal_contributions/{contributionId}": {
+      "schema": { "$ref": "#/entities/GoalContribution" },
+      "description": "User savings goal contributions."
+    }
+  }
+}
