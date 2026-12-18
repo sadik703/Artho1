@@ -48,6 +48,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -77,6 +79,7 @@ import com.example.domain.model.CurrencyDisplayMode
 import com.example.domain.model.ThemePreference
 import com.example.domain.model.TransactionType
 import com.example.presentation.ArthoUiState
+import com.example.presentation.components.GoogleSignInButton
 import com.example.presentation.components.SyncStatusChip
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -98,7 +101,8 @@ fun SettingsScreen(
     onExportJsonBackup: () -> Unit,
     onRestoreJsonBackup: () -> Unit,
     onClearLocalData: () -> Unit,
-    onReplayOnboarding: () -> Unit
+    onReplayOnboarding: () -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     BackHandler(onBack = onBack)
 
@@ -108,6 +112,7 @@ fun SettingsScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var isSigningIn by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf<String?>(null) }
     var showAddCategoryDialog by remember { mutableStateOf(false) }
     var showManageCategoriesDialog by remember { mutableStateOf(false) }
     var confirmDeleteCloud by remember { mutableStateOf(false) }
@@ -133,6 +138,7 @@ fun SettingsScreen(
                 )
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         Box(
@@ -250,8 +256,12 @@ fun SettingsScreen(
                         Spacer(Modifier.height(14.dp))
 
                         if (uiState.signedInUid == null) {
-                            Button(
+                            GoogleSignInButton(
+                                text = strings.signInWithGoogle,
+                                isLoading = isSigningIn,
+                                testTag = "google_sign_in_btn",
                                 onClick = {
+                                    authError = null
                                     isSigningIn = true
                                     GoogleAuthHelper.onGoogleSignInClicked(
                                         context = context,
@@ -259,33 +269,27 @@ fun SettingsScreen(
                                         scope = scope,
                                         onAuthSuccess = {
                                             isSigningIn = false
+                                            authError = null
                                             onAuthSuccess()
                                         },
                                         onAuthError = { msg ->
                                             isSigningIn = false
+                                            authError = msg
                                             onAuthError(msg)
                                         },
                                         onAuthCancelled = {
                                             isSigningIn = false
                                         }
                                     )
-                                },
-                                enabled = !isSigningIn,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("google_sign_in_btn"),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                if (isSigningIn) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                } else {
-                                    Text(strings.signInWithGoogle)
                                 }
+                            )
+                            if (!authError.isNullOrBlank()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = authError.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
                             }
                         } else {
                             Text(

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.ReceiptLong
@@ -38,23 +39,32 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.formatMoneyMinor
 import com.example.core.localization.resolveCategoryLabel
 import com.example.data.local.TransactionEntity
+import com.example.data.remote.GoogleAuthHelper
 import com.example.domain.model.TransactionType
 import com.example.presentation.ArthoUiState
 import com.example.presentation.BudgetUiItem
 import com.example.presentation.components.EmptyStateCard
+import com.example.presentation.components.GoogleSignInButton
 import com.example.presentation.components.MonthSelectorBar
 import com.example.presentation.components.SyncStatusChip
 import com.example.presentation.components.TransactionRowCard
@@ -73,10 +83,17 @@ fun HomeScreen(
     onTransactionClick: (TransactionEntity) -> Unit,
     onViewAllTransactions: () -> Unit,
     onViewBudgets: () -> Unit,
+    onAuthSuccess: () -> Unit = {},
+    onAuthError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalArthoStrings.current
     val semantic = LocalArthoColors.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    var isSigningIn by remember { mutableStateOf(false) }
+    var hideSignInPrompt by remember { mutableStateOf(false) }
     val currencyMode = uiState.preferences.currencyDisplayMode
     val language = uiState.preferences.language
     val recentTransactions = uiState.monthTransactions.take(5)
@@ -290,6 +307,89 @@ fun HomeScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // Prominent optional Google Sign-In card when user is not signed in
+            if (uiState.signedInUid == null && !hideSignInPrompt) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CloudDone,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = strings.googleBackupTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = strings.googleBackupDesc,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { hideSignInPrompt = true },
+                                    modifier = Modifier.testTag("home_dismiss_signin_btn")
+                                ) {
+                                    Text(strings.dismissLabel)
+                                }
+                            }
+                            GoogleSignInButton(
+                                text = strings.signInWithGoogle,
+                                isLoading = isSigningIn,
+                                testTag = "home_google_sign_in_btn",
+                                onClick = {
+                                    isSigningIn = true
+                                    GoogleAuthHelper.onGoogleSignInClicked(
+                                        context = context,
+                                        credentialManager = credentialManager,
+                                        scope = scope,
+                                        onAuthSuccess = {
+                                            isSigningIn = false
+                                            onAuthSuccess()
+                                        },
+                                        onAuthError = { msg ->
+                                            isSigningIn = false
+                                            onAuthError(msg)
+                                        },
+                                        onAuthCancelled = {
+                                            isSigningIn = false
+                                        }
+                                    )
+                                }
+                            )
                         }
                     }
                 }

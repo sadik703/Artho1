@@ -9,6 +9,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -113,6 +114,10 @@ object GoogleAuthHelper {
             onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
             return
         }
+        if (clientId.isBlank() || clientId.contains("placeholder", ignoreCase = true)) {
+            onAuthError("This APK was built without Firebase config. Add GOOGLE_SERVICES_JSON to GitHub Secrets and rebuild to enable Google Sign-In.")
+            return
+        }
         val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(signInOption)
@@ -133,6 +138,9 @@ object GoogleAuthHelper {
             } catch (e: GetCredentialCancellationException) {
                 Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
                 onAuthCancelled()
+            } catch (e: NoCredentialException) {
+                Log.w("Auth", "No Google account available for Sign-In: ${e.message}", e)
+                onAuthError("No Google account found on this device. Add one in Android Settings and try again.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

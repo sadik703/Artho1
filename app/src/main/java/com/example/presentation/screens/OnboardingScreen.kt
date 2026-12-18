@@ -36,19 +36,29 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.core.localization.LocalArthoStrings
+import com.example.data.remote.GoogleAuthHelper
 import com.example.domain.model.ArthoLanguage
 import com.example.domain.model.CurrencyDisplayMode
+import com.example.presentation.components.GoogleSignInButton
 
 @Composable
 fun OnboardingScreen(
@@ -56,9 +66,15 @@ fun OnboardingScreen(
     currentCurrencyMode: CurrencyDisplayMode,
     onSelectLanguage: (ArthoLanguage) -> Unit,
     onSelectCurrencyMode: (CurrencyDisplayMode) -> Unit,
+    onAuthSuccess: () -> Unit,
     onComplete: () -> Unit
 ) {
     val strings = LocalArthoStrings.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    var isSigningIn by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf<String?>(null) }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -213,6 +229,46 @@ fun OnboardingScreen(
                         text = strings.getStarted,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                GoogleSignInButton(
+                    text = strings.signInWithGoogle,
+                    isLoading = isSigningIn,
+                    testTag = "onboarding_google_sign_in_btn",
+                    onClick = {
+                        authError = null
+                        isSigningIn = true
+                        GoogleAuthHelper.onGoogleSignInClicked(
+                            context = context,
+                            credentialManager = credentialManager,
+                            scope = scope,
+                            onAuthSuccess = {
+                                isSigningIn = false
+                                onAuthSuccess()
+                                onComplete()
+                            },
+                            onAuthError = { msg ->
+                                isSigningIn = false
+                                authError = msg
+                            },
+                            onAuthCancelled = {
+                                isSigningIn = false
+                            }
+                        )
+                    }
+                )
+
+                if (!authError.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = authError.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
 

@@ -171,6 +171,9 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                     currentCurrencyMode = uiState.preferences.currencyDisplayMode,
                     onSelectLanguage = viewModel::setLanguage,
                     onSelectCurrencyMode = viewModel::setCurrencyMode,
+                    onAuthSuccess = {
+                        viewModel.onAuthStateChanged(Firebase.auth.currentUser)
+                    },
                     onComplete = { viewModel.setOnboardingCompleted(true) }
                 )
                 return@ArthoTheme
@@ -227,7 +230,8 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                     onReplayOnboarding = {
                         showSettings = false
                         viewModel.setOnboardingCompleted(false)
-                    }
+                    },
+                    snackbarHostState = snackbarHostState
                 )
                 return@ArthoTheme
             }
@@ -345,7 +349,11 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                                         showQuickAddSheet = true
                                     },
                                     onViewAllTransactions = { activeTab = ArthoTab.TRANSACTIONS },
-                                    onViewBudgets = { activeTab = ArthoTab.BUDGETS }
+                                    onViewBudgets = { activeTab = ArthoTab.BUDGETS },
+                                    onAuthSuccess = {
+                                        viewModel.onAuthStateChanged(Firebase.auth.currentUser)
+                                    },
+                                    onAuthError = { msg -> viewModel.showMessage(msg) }
                                 )
 
                                 ArthoTab.TRANSACTIONS -> TransactionsScreen(
