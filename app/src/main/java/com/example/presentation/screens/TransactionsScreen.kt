@@ -8,48 +8,38 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -64,13 +55,12 @@ import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.formatDateHeader
 import com.example.core.localization.formatFullDate
 import com.example.core.localization.formatMoneyMinor
-import com.example.core.localization.formatTimeShort
+import com.example.core.localization.formatMonthYear
 import com.example.core.localization.resolveCategoryLabel
 import com.example.data.local.TransactionEntity
 import com.example.domain.model.TransactionType
 import com.example.presentation.ArthoUiState
 import com.example.presentation.components.EmptyStateCard
-import com.example.presentation.components.MonthSelectorBar
 import com.example.presentation.components.TransactionRowCard
 import com.example.ui.theme.LocalArthoColors
 import java.util.Calendar
@@ -84,8 +74,7 @@ fun TransactionsScreen(
     onClearInitialCategoryFilter: () -> Unit,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onEditTransaction: (TransactionEntity) -> Unit,
-    onDeleteTransaction: (String) -> Unit,
+    onTransactionClick: (TransactionEntity) -> Unit,
     onQuickAdd: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -101,10 +90,7 @@ fun TransactionsScreen(
     }
     var selectedDateMillis by remember { mutableStateOf<Long?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
-    var inspectingTx by remember { mutableStateOf<TransactionEntity?>(null) }
-    var confirmDeleteId by remember { mutableStateOf<String?>(null) }
 
-    // When a specific date is picked, search across all transactions (even other months)
     val baseTransactions = remember(uiState.allTransactions, uiState.monthTransactions, selectedDateMillis) {
         val targetDay = selectedDateMillis
         if (targetDay == null) {
@@ -159,34 +145,67 @@ fun TransactionsScreen(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Bold title + compact month switcher
             item {
-                Text(
-                    text = strings.navTransactions,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            item {
-                MonthSelectorBar(
-                    year = uiState.selectedYear,
-                    monthZeroBased = uiState.selectedMonthZeroBased,
-                    language = language,
-                    onPrevMonth = {
-                        selectedDateMillis = null
-                        onPrevMonth()
-                    },
-                    onNextMonth = {
-                        selectedDateMillis = null
-                        onNextMonth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = strings.navTransactions,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    selectedDateMillis = null
+                                    onPrevMonth()
+                                },
+                                modifier = Modifier.testTag("tx_prev_month_btn")
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                    contentDescription = "Previous month",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Text(
+                                text = formatMonthYear(uiState.selectedYear, uiState.selectedMonthZeroBased, language),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            IconButton(
+                                onClick = {
+                                    selectedDateMillis = null
+                                    onNextMonth()
+                                },
+                                modifier = Modifier.testTag("tx_next_month_btn")
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = "Next month",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
-                )
+                }
             }
 
+            // Pure white pill search bar matching Transactions_3307a241.png
             item {
                 OutlinedTextField(
                     value = searchQuery,
@@ -194,9 +213,11 @@ fun TransactionsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("tx_search_input"),
-                    placeholder = { Text(strings.searchTransactionsHint) },
-                    leadingIcon = {
-                        Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                    placeholder = {
+                        Text(
+                            text = strings.searchTransactionsHint,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
@@ -206,86 +227,101 @@ fun TransactionsScreen(
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(999.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = Color.Transparent
+                    )
                 )
             }
 
-            // Type & Category Filter Chips
+            // Single clean horizontal pill filter bar (All, Expenses, Income, Pick date, Categories)
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val activeDate = selectedDateMillis
-                        FilterChip(
-                            selected = activeDate != null,
-                            onClick = { showDatePicker = true },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.CalendarMonth,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    if (activeDate != null) formatFullDate(activeDate, language)
-                                    else strings.filterByDate
-                                )
-                            },
-                            modifier = Modifier.testTag("tx_filter_date")
-                        )
-                        FilterChip(
-                            selected = typeFilter == null,
-                            onClick = { typeFilter = null },
-                            label = { Text(strings.filterAll) },
-                            modifier = Modifier.testTag("tx_filter_all")
-                        )
-                        FilterChip(
-                            selected = typeFilter == TransactionType.EXPENSE,
-                            onClick = {
-                                typeFilter = if (typeFilter == TransactionType.EXPENSE) null else TransactionType.EXPENSE
-                            },
-                            label = { Text(strings.filterExpense) },
-                            modifier = Modifier.testTag("tx_filter_expense")
-                        )
-                        FilterChip(
-                            selected = typeFilter == TransactionType.INCOME,
-                            onClick = {
-                                typeFilter = if (typeFilter == TransactionType.INCOME) null else TransactionType.INCOME
-                            },
-                            label = { Text(strings.filterIncome) },
-                            modifier = Modifier.testTag("tx_filter_income")
-                        )
-                    }
-
-                    val activeCategories = remember(baseTransactions, uiState.categoriesById) {
-                        baseTransactions.mapNotNull { uiState.categoriesById[it.categoryId] }.distinctBy { it.id }
-                    }
-                    if (activeCategories.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            FilterChip(
-                                selected = selectedCategoryId == null,
-                                onClick = {
-                                    selectedCategoryId = null
-                                    onClearInitialCategoryFilter()
-                                },
-                                label = { Text(strings.allCategories) }
+                val chipColors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    labelColor = MaterialTheme.colorScheme.onSurface,
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                )
+                val activeCategories = remember(baseTransactions, uiState.categoriesById) {
+                    baseTransactions.mapNotNull { uiState.categoriesById[it.categoryId] }.distinctBy { it.id }
+                }
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = typeFilter == null && selectedCategoryId == null && selectedDateMillis == null,
+                        onClick = {
+                            typeFilter = null
+                            selectedCategoryId = null
+                            selectedDateMillis = null
+                            onClearInitialCategoryFilter()
+                        },
+                        label = { Text(strings.filterAll) },
+                        shape = RoundedCornerShape(999.dp),
+                        border = null,
+                        colors = chipColors,
+                        modifier = Modifier.testTag("tx_filter_all")
+                    )
+                    FilterChip(
+                        selected = typeFilter == TransactionType.EXPENSE,
+                        onClick = {
+                            typeFilter = if (typeFilter == TransactionType.EXPENSE) null else TransactionType.EXPENSE
+                        },
+                        label = { Text(strings.filterExpense) },
+                        shape = RoundedCornerShape(999.dp),
+                        border = null,
+                        colors = chipColors,
+                        modifier = Modifier.testTag("tx_filter_expense")
+                    )
+                    FilterChip(
+                        selected = typeFilter == TransactionType.INCOME,
+                        onClick = {
+                            typeFilter = if (typeFilter == TransactionType.INCOME) null else TransactionType.INCOME
+                        },
+                        label = { Text(strings.filterIncome) },
+                        shape = RoundedCornerShape(999.dp),
+                        border = null,
+                        colors = chipColors,
+                        modifier = Modifier.testTag("tx_filter_income")
+                    )
+                    FilterChip(
+                        selected = selectedDateMillis != null,
+                        onClick = { showDatePicker = true },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.CalendarMonth,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
                             )
-                            activeCategories.forEach { cat ->
-                                FilterChip(
-                                    selected = selectedCategoryId == cat.id,
-                                    onClick = {
-                                        selectedCategoryId = if (selectedCategoryId == cat.id) null else cat.id
-                                    },
-                                    label = { Text(resolveCategoryLabel(cat, strings)) }
-                                )
-                            }
-                        }
+                        },
+                        label = {
+                            val activeDate = selectedDateMillis
+                            Text(
+                                if (activeDate != null) formatFullDate(activeDate, language)
+                                else strings.filterByDate
+                            )
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        border = null,
+                        colors = chipColors,
+                        modifier = Modifier.testTag("tx_filter_date")
+                    )
+                    activeCategories.forEach { cat ->
+                        FilterChip(
+                            selected = selectedCategoryId == cat.id,
+                            onClick = {
+                                selectedCategoryId = if (selectedCategoryId == cat.id) null else cat.id
+                            },
+                            label = { Text(resolveCategoryLabel(cat, strings)) },
+                            shape = RoundedCornerShape(999.dp),
+                            border = null,
+                            colors = chipColors
+                        )
                     }
                 }
             }
@@ -298,15 +334,13 @@ fun TransactionsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("tx_daily_summary_card"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        )
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
@@ -340,7 +374,7 @@ fun TransactionsScreen(
                                     Text(
                                         text = formatMoneyMinor(dailyIncomeMinor, currencyMode, signedType = TransactionType.INCOME),
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = semantic.incomeText,
+                                        color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -353,7 +387,7 @@ fun TransactionsScreen(
                                     Text(
                                         text = formatMoneyMinor(dailyExpenseMinor, currencyMode, signedType = TransactionType.EXPENSE),
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = semantic.expenseText,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -367,7 +401,7 @@ fun TransactionsScreen(
                                     Text(
                                         text = formatMoneyMinor(net, currencyMode, explicitPlusMinus = true),
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = if (net >= 0) semantic.incomeText else semantic.expenseText,
+                                        color = if (net >= 0) MaterialTheme.colorScheme.primary else semantic.expenseText,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -388,8 +422,16 @@ fun TransactionsScreen(
                         icon = Icons.Rounded.ReceiptLong,
                         title = emptyTitle,
                         tip = strings.noTransactionsTip,
-                        actionLabel = if (selectedDateMillis != null) strings.clearDateFilter else if (uiState.monthTransactions.isEmpty()) strings.addFirstTransaction else null,
-                        onActionClick = if (selectedDateMillis != null) { { selectedDateMillis = null } } else if (uiState.monthTransactions.isEmpty()) onQuickAdd else null
+                        actionLabel = if (selectedDateMillis != null) {
+                            strings.clearDateFilter
+                        } else if (uiState.monthTransactions.isEmpty()) {
+                            strings.addFirstTransaction
+                        } else null,
+                        onActionClick = if (selectedDateMillis != null) {
+                            { selectedDateMillis = null }
+                        } else if (uiState.monthTransactions.isEmpty()) {
+                            onQuickAdd
+                        } else null
                     )
                 }
             } else {
@@ -399,6 +441,7 @@ fun TransactionsScreen(
                         Text(
                             text = dateHeader,
                             style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -414,7 +457,9 @@ fun TransactionsScreen(
                             category = uiState.categoriesById[tx.categoryId],
                             currencyMode = currencyMode,
                             language = language,
-                            onClick = { inspectingTx = tx }
+                            onClick = { onTransactionClick(tx) },
+                            showCategoryLetter = true,
+                            showTime = true
                         )
                     }
                 }
@@ -422,117 +467,6 @@ fun TransactionsScreen(
         }
     }
 
-    // Transaction Details Bottom Sheet
-    val currentInspect = inspectingTx
-    if (currentInspect != null) {
-        val cat = uiState.categoriesById[currentInspect.categoryId]
-        val txType = TransactionType.fromRaw(currentInspect.type)
-        val amountColor = if (txType == TransactionType.INCOME) semantic.incomeText else semantic.expenseText
-
-        val detailSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { inspectingTx = null },
-            sheetState = detailSheetState,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-            modifier = Modifier.statusBarsPadding()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    text = strings.transactionDetails,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = formatMoneyMinor(currentInspect.amountMinor, currencyMode, signedType = txType),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = amountColor,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider()
-                Spacer(modifier = Modifier.height(12.dp))
-
-                DetailRow(label = strings.categoryLabel, value = resolveCategoryLabel(cat, strings))
-                Spacer(modifier = Modifier.height(8.dp))
-                DetailRow(
-                    label = strings.dateLabel,
-                    value = "${formatFullDate(currentInspect.transactionDateMillis, language)} • ${formatTimeShort(currentInspect.transactionDateMillis)}"
-                )
-                if (currentInspect.note.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    DetailRow(label = strings.noteOptionalLabel, value = currentInspect.note)
-                }
-
-                Spacer(modifier = Modifier.height(22.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            confirmDeleteId = currentInspect.id
-                            inspectingTx = null
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("tx_detail_delete_btn"),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
-                        )
-                    ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(strings.delete)
-                    }
-                    Button(
-                        onClick = {
-                            inspectingTx = null
-                            onEditTransaction(currentInspect)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("tx_detail_edit_btn")
-                    ) {
-                        Icon(Icons.Rounded.Edit, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(strings.editTransaction)
-                    }
-                }
-                Spacer(modifier = Modifier.height(20.dp))
-            }
-        }
-    }
-
-    val deleteTarget = confirmDeleteId
-    if (deleteTarget != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDeleteId = null },
-            title = { Text(strings.confirmDeleteTitle) },
-            text = { Text(strings.confirmDeleteTransactionMsg) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteTransaction(deleteTarget)
-                        confirmDeleteId = null
-                    }
-                ) {
-                    Text(strings.delete, color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDeleteId = null }) {
-                    Text(strings.cancel)
-                }
-            }
-        )
-    }
     if (showDatePicker) {
         val initialUtcMillis = remember(selectedDateMillis) {
             selectedDateMillis?.let { localMillisToUtcDate(it) }
@@ -549,14 +483,10 @@ fun TransactionsScreen(
                         showDatePicker = false
                     },
                     modifier = Modifier.testTag("tx_date_picker_confirm_btn")
-                ) {
-                    Text(strings.save)
-                }
+                ) { Text(strings.save) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text(strings.cancel)
-                }
+                TextButton(onClick = { showDatePicker = false }) { Text(strings.cancel) }
             }
         ) {
             DatePicker(state = pickerState)
@@ -572,9 +502,7 @@ private fun isSameLocalDay(millisA: Long, millisB: Long): Boolean {
 }
 
 private fun utcDateToLocalDayStart(utcMillis: Long): Long {
-    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-        timeInMillis = utcMillis
-    }
+    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = utcMillis }
     return Calendar.getInstance().apply {
         set(Calendar.YEAR, utc.get(Calendar.YEAR))
         set(Calendar.MONTH, utc.get(Calendar.MONTH))
@@ -587,9 +515,7 @@ private fun utcDateToLocalDayStart(utcMillis: Long): Long {
 }
 
 private fun localMillisToUtcDate(localMillis: Long): Long {
-    val local = Calendar.getInstance().apply {
-        timeInMillis = localMillis
-    }
+    val local = Calendar.getInstance().apply { timeInMillis = localMillis }
     return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
         set(Calendar.YEAR, local.get(Calendar.YEAR))
         set(Calendar.MONTH, local.get(Calendar.MONTH))
@@ -599,25 +525,4 @@ private fun localMillisToUtcDate(localMillis: Long): Long {
         set(Calendar.SECOND, 0)
         set(Calendar.MILLISECOND, 0)
     }.timeInMillis
-}
-
-@Composable
-private fun DetailRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Medium
-        )
-    }
 }

@@ -1,6 +1,6 @@
 package com.example.presentation.screens
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,18 +22,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PieChart
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,22 +57,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.formatMoneyMinor
-import com.example.core.localization.iconForCategoryKey
+import com.example.core.localization.formatMonthYear
 import com.example.core.localization.resolveCategoryLabel
 import com.example.domain.FinanceCalculator
+import com.example.domain.model.ArthoLanguage
 import com.example.domain.model.TransactionType
 import com.example.presentation.ArthoUiState
 import com.example.presentation.BudgetUiItem
+import com.example.presentation.components.CategoryIconBadge
 import com.example.presentation.components.EmptyStateCard
-import com.example.presentation.components.MonthSelectorBar
+import com.example.ui.theme.ChampagneGold
+import com.example.ui.theme.DeepEmerald
 import com.example.ui.theme.LocalArthoColors
+import com.example.ui.theme.PureWhite
+import com.example.ui.theme.SoftMint
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,10 +94,22 @@ fun BudgetsScreen(
     val semantic = LocalArthoColors.current
     val currencyMode = uiState.preferences.currencyDisplayMode
     val language = uiState.preferences.language
+    val isBn = language == ArthoLanguage.BN
 
     var showEditor by remember { mutableStateOf(false) }
     var editingBudget by remember { mutableStateOf<BudgetUiItem?>(null) }
     var confirmDeleteId by remember { mutableStateOf<String?>(null) }
+
+    val overallBudget = uiState.budgets.firstOrNull { it.category == null }
+    val categoryBudgets = uiState.budgets.filter { it.category != null }
+    val totalLimitMinor = overallBudget?.entity?.amountMinor
+        ?: categoryBudgets.sumOf { it.entity.amountMinor }
+    val totalUsedMinor = overallBudget?.computation?.usedMinor
+        ?: uiState.monthlyTotals.expenseMinor
+    val totalLeftMinor = (totalLimitMinor - totalUsedMinor).coerceAtLeast(0L)
+    val heroProgress = if (totalLimitMinor > 0L) {
+        (totalUsedMinor.toFloat() / totalLimitMinor.toFloat()).coerceIn(0f, 1f)
+    } else 0f
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -103,44 +119,101 @@ fun BudgetsScreen(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Bold title + month subtitle with compact arrows
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = strings.monthlyBudgets,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Button(
-                        onClick = {
-                            editingBudget = null
-                            showEditor = true
-                        },
-                        modifier = Modifier.testTag("add_budget_btn"),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(strings.addBudget)
+                    Column {
+                        Text(
+                            text = if (isBn) "বাজেট" else "Budgets",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = formatMonthYear(uiState.selectedYear, uiState.selectedMonthZeroBased, language),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onPrevMonth) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous month")
+                        }
+                        IconButton(onClick = onNextMonth) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next month")
+                        }
                     }
                 }
             }
 
-            item {
-                MonthSelectorBar(
-                    year = uiState.selectedYear,
-                    monthZeroBased = uiState.selectedMonthZeroBased,
-                    language = language,
-                    onPrevMonth = onPrevMonth,
-                    onNextMonth = onNextMonth
-                )
+            // Deep emerald hero Monthly limit card matching Budgets_27076ca2.png
+            if (uiState.budgets.isNotEmpty()) {
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                editingBudget = overallBudget
+                                showEditor = true
+                            },
+                        shape = RoundedCornerShape(24.dp),
+                        color = DeepEmerald
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(22.dp)
+                        ) {
+                            Text(
+                                text = if (isBn) "মাসিক সীমা" else "Monthly limit",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SoftMint.copy(alpha = 0.85f)
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = formatMoneyMinor(totalLimitMinor, currencyMode),
+                                style = MaterialTheme.typography.displaySmall.copy(
+                                    fontWeight = FontWeight.ExtraBold
+                                ),
+                                color = PureWhite
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            LinearProgressIndicator(
+                                progress = { heroProgress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(999.dp)),
+                                color = PureWhite,
+                                trackColor = PureWhite.copy(alpha = 0.2f)
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "${strings.usedLabel} ${formatMoneyMinor(totalUsedMinor, currencyMode)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SoftMint.copy(alpha = 0.82f)
+                                )
+                                Text(
+                                    text = "${strings.remainingLabel} ${formatMoneyMinor(totalLeftMinor, currencyMode)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SoftMint.copy(alpha = 0.92f),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             if (uiState.budgets.isEmpty()) {
@@ -158,134 +231,118 @@ fun BudgetsScreen(
                     )
                 }
             } else {
-                items(uiState.budgets, key = { it.entity.id }) { item ->
-                    val label = if (item.category == null) {
-                        strings.overallMonthlyBudget
-                    } else {
-                        resolveCategoryLabel(item.category, strings)
-                    }
-                    val catColor = Color(item.category?.colorHex ?: 0xFF123D30L)
+                item {
+                    Text(
+                        text = if (isBn) "ক্যাটাগরি অনুযায়ী" else "By category",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+
+                items(categoryBudgets, key = { it.entity.id }) { item ->
+                    val label = resolveCategoryLabel(item.category, strings)
                     val barColor = when {
                         item.computation.isOverBudget -> semantic.expenseText
-                        item.computation.isWarning -> semantic.warningText
+                        item.computation.isWarning -> ChampagneGold
                         else -> MaterialTheme.colorScheme.primary
                     }
-
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable {
+                                editingBudget = item
+                                showEditor = true
+                            },
                         shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 16.dp)
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(catColor.copy(alpha = 0.14f)),
-                                    contentAlignment = Alignment.Center
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(
-                                        imageVector = if (item.category == null) Icons.Rounded.PieChart else iconForCategoryKey(item.category.iconKey),
-                                        contentDescription = label,
-                                        tint = catColor,
-                                        modifier = Modifier.size(20.dp)
+                                    CategoryIconBadge(
+                                        category = item.category,
+                                        sizeDp = 30,
+                                        iconSizeDp = 16
                                     )
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
+                                    Spacer(modifier = Modifier.width(10.dp))
                                     Text(
                                         text = label,
-                                        style = MaterialTheme.typography.titleMedium,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
-                                    Text(
-                                        text = "${item.computation.rawPercentage}%",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = barColor,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
                                 }
-                                IconButton(
-                                    onClick = {
-                                        editingBudget = item
-                                        showEditor = true
-                                    }
-                                ) {
-                                    Icon(Icons.Rounded.Edit, contentDescription = strings.editBudget)
-                                }
-                                IconButton(
-                                    onClick = { confirmDeleteId = item.entity.id }
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Delete,
-                                        contentDescription = strings.delete,
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                }
+                                Text(
+                                    text = "${formatMoneyMinor(item.computation.usedMinor, currencyMode)} of ${formatMoneyMinor(item.entity.amountMinor, currencyMode)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (item.computation.isOverBudget) semantic.expenseText else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-
-                            if (item.computation.isOverBudget || item.computation.isWarning) {
-                                Spacer(Modifier.height(8.dp))
-                                val badgeBg = if (item.computation.isOverBudget) semantic.expenseBackground else semantic.warningBackground
-                                val badgeText = if (item.computation.isOverBudget) semantic.expenseText else semantic.warningText
-                                val badgeLabel = if (item.computation.isOverBudget) strings.overBudgetLabel else strings.nearLimitLabel
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = badgeBg
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.WarningAmber,
-                                            contentDescription = null,
-                                            tint = badgeText,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            text = badgeLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = badgeText
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
                             LinearProgressIndicator(
                                 progress = { item.computation.progressFraction },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(10.dp)
+                                    .height(7.dp)
                                     .clip(RoundedCornerShape(999.dp)),
                                 color = barColor,
                                 trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             )
-                            Spacer(Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "${strings.usedLabel}: ${formatMoneyMinor(item.computation.usedMinor, currencyMode)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "${strings.remainingLabel}: ${formatMoneyMinor(item.computation.remainingMinor, currencyMode)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (item.computation.remainingMinor < 0) semantic.expenseText else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
                         }
                     }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Button(
+                        onClick = {
+                            editingBudget = null
+                            showEditor = true
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .testTag("add_budget_btn"),
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.primary
+                        )
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (isBn) "ক্যাটাগরি বাজেট যোগ করুন" else "Add a category budget",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = if (isBn) {
+                            "বাজেটে শুধুমাত্র খরচ গণনা করা হয়।"
+                        } else {
+                            "Budgets count expenses only. Transfers are never counted."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
@@ -325,10 +382,10 @@ fun BudgetsScreen(
             ) {
                 Text(
                     text = if (editingBudget == null) strings.addBudget else strings.editBudget,
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(14.dp))
-
                 Text(
                     text = strings.categoryLabel,
                     style = MaterialTheme.typography.labelLarge,
@@ -352,7 +409,6 @@ fun BudgetsScreen(
                         )
                     }
                 }
-
                 Spacer(Modifier.height(14.dp))
                 OutlinedTextField(
                     value = amountInput,
@@ -371,18 +427,17 @@ fun BudgetsScreen(
                         .testTag("budget_amount_input"),
                     shape = RoundedCornerShape(14.dp)
                 )
-
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
                     text = "${strings.alertThresholdLabel}: $threshold%",
-                    style = MaterialTheme.typography.labelLarge
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Slider(
                     value = threshold.toFloat(),
-                    onValueChange = { threshold = it.roundToInt().coerceIn(50, 95) },
-                    valueRange = 50f..95f
+                    onValueChange = { threshold = it.roundToInt() },
+                    valueRange = 50f..100f
                 )
-
                 Spacer(Modifier.height(14.dp))
                 Button(
                     onClick = {
@@ -396,13 +451,25 @@ fun BudgetsScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("save_budget_btn"),
-                    shape = RoundedCornerShape(14.dp)
+                        .height(52.dp)
+                        .testTag("budget_save_btn"),
+                    shape = RoundedCornerShape(999.dp)
                 ) {
                     Text(strings.save)
                 }
-                Spacer(Modifier.height(20.dp))
+                if (editingBudget != null) {
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(
+                        onClick = {
+                            confirmDeleteId = editingBudget?.entity?.id
+                            showEditor = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(strings.delete, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
             }
         }
     }
@@ -412,21 +479,17 @@ fun BudgetsScreen(
         AlertDialog(
             onDismissRequest = { confirmDeleteId = null },
             title = { Text(strings.confirmDeleteTitle) },
-            text = { Text(strings.confirmDeleteBudgetMsg) },
+            text = { Text(strings.delete) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         onDeleteBudget(deleteTarget)
                         confirmDeleteId = null
                     }
-                ) {
-                    Text(strings.delete, color = MaterialTheme.colorScheme.error)
-                }
+                ) { Text(strings.delete, color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDeleteId = null }) {
-                    Text(strings.cancel)
-                }
+                TextButton(onClick = { confirmDeleteId = null }) { Text(strings.cancel) }
             }
         )
     }

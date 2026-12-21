@@ -2,28 +2,29 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Brand Palette from ARTHO Product Plan
-val DeepEmerald = Color(0xFF123D30)
-val DeepEmeraldDarker = Color(0xFF0B2920)
-val SoftMint = Color(0xFFE5F0E9)
+// Brand Palette matched to ARTHO reference screens (softened to avoid harsh white glare)
+val DeepEmerald = Color(0xFF113D31)
+val DeepEmeraldDarker = Color(0xFF0B2A22)
+val SoftMint = Color(0xFFD5E5DC)
 val MintAccent = Color(0xFF6CD4A4)
-val ChampagneGold = Color(0xFFD6B878)
-val ChampagneGoldSoft = Color(0xFFF5ECD7)
-val WarmIvory = Color(0xFFF7F6F0)
-val IvorySurfaceVariant = Color(0xFFECEAE0)
-val PureWhite = Color(0xFFFFFFFF)
+val ChampagneGold = Color(0xFFD4B46A)
+val ChampagneGoldSoft = Color(0xFFECE0C4)
+val WarmIvory = Color(0xFFE9E6DA)
+val IvorySurfaceVariant = Color(0xFFDDD9CA)
+val SoftLinen = Color(0xFFF3F1E8)
+val PureWhite = Color(0xFFF3F1E8)
 
-val PrimaryText = Color(0xFF202824)
-val SecondaryText = Color(0xFF5D6A63)
-val OutlineSubtle = Color(0xFFD7DDD8)
+val PrimaryText = Color(0xFF1A221E)
+val SecondaryText = Color(0xFF4D5952)
+val OutlineSubtle = Color(0xFFD2CDBE)
 
 // Semantic Finance Colors (always paired with icons + labels)
-val IncomeEmerald = Color(0xFF166534)
-val IncomeBgLight = Color(0xFFDCFCE7)
-val ExpenseCoral = Color(0xFFB8423B)
-val ExpenseBgLight = Color(0xFFFEE2E2)
-val WarningAmber = Color(0xFFB45309)
-val WarningBgLight = Color(0xFFFEF3C7)
+val IncomeEmerald = Color(0xFF113D31)
+val IncomeBgLight = Color(0xFFD5E5DC)
+val ExpenseCoral = Color(0xFFA6402F)
+val ExpenseBgLight = Color(0xFFEDDCD7)
+val WarningAmber = Color(0xFFB58A32)
+val WarningBgLight = Color(0xFFEEE3C8)
 
 // Dark Theme Tokens
 val DarkBackground = Color(0xFF0D1613)

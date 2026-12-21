@@ -4,14 +4,25 @@ import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Assessment
@@ -26,10 +37,9 @@ import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -46,10 +56,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.credentials.CredentialManager
@@ -61,12 +76,15 @@ import com.example.data.local.TransactionEntity
 import com.example.data.remote.GoogleAuthHelper
 import com.example.data.remote.authStateFlow
 import com.example.domain.FinanceCalculator
+import com.example.domain.model.TransactionType
 import com.example.presentation.screens.BudgetsScreen
+import com.example.presentation.screens.CategoriesScreen
 import com.example.presentation.screens.GoalsScreen
 import com.example.presentation.screens.HomeScreen
 import com.example.presentation.screens.InsightsScreen
 import com.example.presentation.screens.OnboardingScreen
 import com.example.presentation.screens.SettingsScreen
+import com.example.presentation.screens.TransactionDetailScreen
 import com.example.presentation.screens.TransactionsScreen
 import com.example.presentation.sheets.TransactionEditorSheet
 import com.example.ui.theme.ArthoTheme
@@ -145,6 +163,8 @@ fun ArthoApp(viewModel: ArthoViewModel) {
 
     var activeTab by remember { mutableStateOf(ArthoTab.HOME) }
     var showSettings by remember { mutableStateOf(false) }
+    var showCategories by remember { mutableStateOf(false) }
+    var selectedDetailTx by remember { mutableStateOf<TransactionEntity?>(null) }
     var showQuickAddSheet by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var txCategoryFilterId by remember { mutableStateOf<String?>(null) }
@@ -168,6 +188,24 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                     viewModel.showMessage(strings.restoreErrorMsg)
                 }
             }
+        }
+    }
+
+    fun exportMonthCsv() {
+        scope.launch {
+            val ym = FinanceCalculator.toYearMonthKey(
+                uiState.selectedYear,
+                uiState.selectedMonthZeroBased
+            )
+            val csv = viewModel.buildCsvReport(ym) { cat ->
+                resolveCategoryLabel(cat, strings)
+            }
+            shareExportFile(
+                context = context,
+                fileName = "artho_$ym.csv",
+                mimeType = "text/csv",
+                content = csv
+            )
         }
     }
 
@@ -198,6 +236,37 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                 return@ArthoTheme
             }
 
+            // Full-screen steady transaction editor (replaces vibrating ModalBottomSheet)
+            if (showQuickAddSheet) {
+                TransactionEditorSheet(
+                    existingTransaction = editingTransaction,
+                    categories = uiState.categories,
+                    language = uiState.preferences.language,
+                    currencyMode = uiState.preferences.currencyDisplayMode,
+                    onDismiss = {
+                        showQuickAddSheet = false
+                        editingTransaction = null
+                    },
+                    onSave = viewModel::saveTransaction
+                )
+                return@ArthoTheme
+            }
+
+            if (showCategories) {
+                CategoriesScreen(
+                    uiState = uiState,
+                    onBack = { showCategories = false },
+                    onAddCustomCategory = viewModel::addCustomCategory,
+                    onToggleArchiveCategory = viewModel::toggleCategoryArchived,
+                    onOpenBudgets = {
+                        showCategories = false
+                        showSettings = false
+                        activeTab = ArthoTab.BUDGETS
+                    }
+                )
+                return@ArthoTheme
+            }
+
             if (showSettings) {
                 SettingsScreen(
                     uiState = uiState,
@@ -216,8 +285,7 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                             if (ok) viewModel.showMessage(strings.deleteCloudData)
                         }
                     },
-                    onAddCustomCategory = viewModel::addCustomCategory,
-                    onToggleArchiveCategory = viewModel::toggleCategoryArchived,
+                    onOpenCategories = { showCategories = true },
                     onExportAllCsv = {
                         scope.launch {
                             val csv = viewModel.buildCsvReport(yearMonth = null) { cat ->
@@ -255,6 +323,42 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                 return@ArthoTheme
             }
 
+            selectedDetailTx?.let { detailSnapshot ->
+                val liveTx = uiState.allTransactions.find { it.id == detailSnapshot.id } ?: detailSnapshot
+                TransactionDetailScreen(
+                    transaction = liveTx,
+                    category = uiState.categoriesById[liveTx.categoryId],
+                    currencyMode = uiState.preferences.currencyDisplayMode,
+                    language = uiState.preferences.language,
+                    onBack = { selectedDetailTx = null },
+                    onEdit = { tx ->
+                        editingTransaction = tx
+                        showQuickAddSheet = true
+                    },
+                    onDuplicate = { tx ->
+                        viewModel.saveTransaction(
+                            existingId = null,
+                            type = TransactionType.fromRaw(tx.type),
+                            amountMinor = tx.amountMinor,
+                            categoryId = tx.categoryId,
+                            dateMillis = System.currentTimeMillis(),
+                            note = tx.note
+                        )
+                        selectedDetailTx = null
+                        viewModel.showMessage(
+                            if (uiState.preferences.language.name == "BN") "লেনদেন কপি করা হয়েছে"
+                            else "Transaction duplicated"
+                        )
+                    },
+                    onExportMonthCsv = { exportMonthCsv() },
+                    onDelete = { id ->
+                        viewModel.deleteTransaction(id)
+                        selectedDetailTx = null
+                    }
+                )
+                return@ArthoTheme
+            }
+
             val tabs = listOf(
                 NavTabMeta(ArthoTab.HOME, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
                 NavTabMeta(ArthoTab.TRANSACTIONS, Icons.Filled.ReceiptLong, Icons.Outlined.ReceiptLong, "nav_transactions"),
@@ -285,9 +389,10 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                                 showQuickAddSheet = true
                             },
                             modifier = Modifier.testTag("quick_add_fab"),
+                            shape = CircleShape,
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
-                            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
+                            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
@@ -297,30 +402,12 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                     },
                     bottomBar = {
                         if (!useNavRail) {
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            ) {
-                                tabs.forEach { item ->
-                                    val selected = activeTab == item.tab
-                                    NavigationBarItem(
-                                        selected = selected,
-                                        onClick = { activeTab = item.tab },
-                                        icon = {
-                                            Icon(
-                                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                                contentDescription = tabLabel(item.tab)
-                                            )
-                                        },
-                                        label = {
-                                            Text(
-                                                text = tabLabel(item.tab),
-                                                maxLines = 1
-                                            )
-                                        },
-                                        modifier = Modifier.testTag(item.testTag)
-                                    )
-                                }
-                            }
+                            ArthoBottomBar(
+                                tabs = tabs,
+                                activeTab = activeTab,
+                                labelFor = ::tabLabel,
+                                onSelectTab = { activeTab = it }
+                            )
                         }
                     }
                 ) { innerPadding ->
@@ -364,8 +451,7 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                                         showQuickAddSheet = true
                                     },
                                     onTransactionClick = { tx ->
-                                        editingTransaction = tx
-                                        showQuickAddSheet = true
+                                        selectedDetailTx = tx
                                     },
                                     onViewAllTransactions = { activeTab = ArthoTab.TRANSACTIONS },
                                     onViewBudgets = { activeTab = ArthoTab.BUDGETS },
@@ -381,11 +467,9 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                                     onClearInitialCategoryFilter = { txCategoryFilterId = null },
                                     onPrevMonth = viewModel::prevMonth,
                                     onNextMonth = viewModel::nextMonth,
-                                    onEditTransaction = { tx ->
-                                        editingTransaction = tx
-                                        showQuickAddSheet = true
+                                    onTransactionClick = { tx ->
+                                        selectedDetailTx = tx
                                     },
-                                    onDeleteTransaction = viewModel::deleteTransaction,
                                     onQuickAdd = {
                                         editingTransaction = null
                                         showQuickAddSheet = true
@@ -415,41 +499,79 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                                         txCategoryFilterId = catId
                                         activeTab = ArthoTab.TRANSACTIONS
                                     },
-                                    onExportMonthCsv = {
-                                        scope.launch {
-                                            val ym = FinanceCalculator.toYearMonthKey(
-                                                uiState.selectedYear,
-                                                uiState.selectedMonthZeroBased
-                                            )
-                                            val csv = viewModel.buildCsvReport(ym) { cat ->
-                                                resolveCategoryLabel(cat, strings)
-                                            }
-                                            shareExportFile(
-                                                context = context,
-                                                fileName = "artho_$ym.csv",
-                                                mimeType = "text/csv",
-                                                content = csv
-                                            )
-                                        }
-                                    }
+                                    onExportMonthCsv = { exportMonthCsv() }
                                 )
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
 
-            if (showQuickAddSheet) {
-                TransactionEditorSheet(
-                    existingTransaction = editingTransaction,
-                    categories = uiState.categories,
-                    language = uiState.preferences.language,
-                    onDismiss = {
-                        showQuickAddSheet = false
-                        editingTransaction = null
-                    },
-                    onSave = viewModel::saveTransaction
-                )
+@Composable
+private fun ArthoBottomBar(
+    tabs: List<NavTabMeta>,
+    activeTab: ArthoTab,
+    labelFor: (ArthoTab) -> String,
+    onSelectTab: (ArthoTab) -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp
+    ) {
+        Column(modifier = Modifier.navigationBarsPadding()) {
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(58.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                tabs.forEach { item ->
+                    val selected = activeTab == item.tab
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable { onSelectTab(item.tab) }
+                            .testTag(item.testTag),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Top
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .width(22.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primary
+                                    else Color.Transparent
+                                )
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = labelFor(item.tab),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(bottom = 14.dp, start = 2.dp, end = 2.dp)
+                        )
+                    }
+                }
             }
         }
     }

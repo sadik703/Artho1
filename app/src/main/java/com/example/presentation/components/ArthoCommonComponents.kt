@@ -188,28 +188,42 @@ fun TransactionRowCard(
     currencyMode: CurrencyDisplayMode,
     language: ArthoLanguage,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showCategoryLetter: Boolean = true,
+    showTime: Boolean = false
 ) {
     val strings = LocalArthoStrings.current
-    val semantic = LocalArthoColors.current
     val txType = TransactionType.fromRaw(transaction.type)
     val categoryTitle = resolveCategoryLabel(category, strings)
-    val catColor = Color(category?.colorHex ?: 0xFF123D30L)
     val formattedAmount = formatMoneyMinor(
         amountMinor = transaction.amountMinor,
         currencyMode = currencyMode,
         signedType = txType
     )
-    val amountColor = if (txType == TransactionType.INCOME) semantic.incomeText else semantic.expenseText
-    val typeIcon = if (txType == TransactionType.INCOME) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward
+    val amountColor = if (txType == TransactionType.INCOME) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val primaryTitle = if (transaction.note.isNotBlank()) transaction.note else categoryTitle
+    val subtitle = buildString {
+        append(if (txType == TransactionType.INCOME && transaction.note.isNotBlank()) strings.incomeLabel else categoryTitle)
+        if (showTime) {
+            append(" · ")
+            append(com.example.core.localization.formatTimeShort(transaction.transactionDateMillis))
+        } else {
+            append(" · ")
+            append(formatFullDate(transaction.transactionDateMillis, language))
+        }
+    }
 
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag("transaction_row_${transaction.id}"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
@@ -218,34 +232,24 @@ fun TransactionRowCard(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(catColor.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = iconForCategoryKey(category?.iconKey ?: "category"),
-                    contentDescription = categoryTitle,
-                    tint = catColor,
-                    modifier = Modifier.size(22.dp)
+            if (showCategoryLetter) {
+                CategoryIconBadge(
+                    category = category,
+                    sizeDp = 40,
+                    iconSizeDp = 20
                 )
+                Spacer(modifier = Modifier.width(12.dp))
             }
-            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = categoryTitle,
+                    text = primaryTitle,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val subtitle = if (transaction.note.isNotBlank()) {
-                    transaction.note
-                } else {
-                    formatFullDate(transaction.transactionDateMillis, language)
-                }
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -254,26 +258,100 @@ fun TransactionRowCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = typeIcon,
-                    contentDescription = if (txType == TransactionType.INCOME) strings.incomeLabel else strings.expenseLabel,
-                    tint = amountColor,
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    text = formattedAmount,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = amountColor,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = formattedAmount,
+                style = MaterialTheme.typography.titleSmall,
+                color = amountColor,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
         }
     }
+}
+
+@Composable
+fun CategoryIconBadge(
+    category: CategoryEntity?,
+    sizeDp: Int = 40,
+    iconSizeDp: Int = 20
+) {
+    val icon = iconForCategoryKey(category?.iconKey ?: "category")
+    val tintColor = category?.let { Color(it.colorHex) } ?: MaterialTheme.colorScheme.primary
+    Box(
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .clip(CircleShape)
+            .background(tintColor.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tintColor,
+            modifier = Modifier.size(iconSizeDp.dp)
+        )
+    }
+}
+
+@Composable
+fun CategoryLetterBadge(
+    label: String,
+    isIncome: Boolean = false,
+    sizeDp: Int = 40
+) {
+    val bg = if (isIncome) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
+    val fg = if (isIncome) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+    val letter = label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "•"
+    Box(
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .clip(CircleShape)
+            .background(bg),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = letter,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = fg
+        )
+    }
+}
+
+@Composable
+fun CircleIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String? = null
+) {
+    Surface(
+        onClick = onClick,
+        modifier = (if (testTag != null) modifier.testTag(testTag) else modifier)
+            .size(48.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun HairlineDivider(modifier: Modifier = Modifier) {
+    androidx.compose.material3.HorizontalDivider(
+        modifier = modifier,
+        thickness = 1.dp,
+        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+    )
 }
 
 @Composable

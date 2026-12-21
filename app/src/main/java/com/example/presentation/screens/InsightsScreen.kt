@@ -17,43 +17,48 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.formatMoneyMinor
-import com.example.core.localization.formatShortMonth
-import com.example.core.localization.iconForCategoryKey
+import com.example.core.localization.formatMonthYear
 import com.example.core.localization.resolveCategoryLabel
-import com.example.domain.CategoryBreakdownItem
+import com.example.domain.FinanceCalculator
+import com.example.domain.model.ArthoLanguage
 import com.example.domain.model.TransactionType
 import com.example.presentation.ArthoUiState
-import com.example.presentation.MonthlySeriesPoint
+import com.example.presentation.components.CircleIconButton
 import com.example.presentation.components.EmptyStateCard
-import com.example.presentation.components.MonthSelectorBar
+import com.example.presentation.components.HairlineDivider
+import com.example.ui.theme.ChampagneGold
+import com.example.ui.theme.DeepEmerald
 import com.example.ui.theme.LocalArthoColors
+import com.example.ui.theme.SoftMint
+import java.util.Calendar
 import kotlin.math.roundToInt
 
 @Composable
@@ -69,6 +74,34 @@ fun InsightsScreen(
     val semantic = LocalArthoColors.current
     val currencyMode = uiState.preferences.currencyDisplayMode
     val language = uiState.preferences.language
+    val isBn = language == ArthoLanguage.BN
+
+    // Compute previous month totals for delta comparison card
+    val prevTotals = remember(uiState.allTransactions, uiState.selectedYear, uiState.selectedMonthZeroBased) {
+        val c = Calendar.getInstance().apply {
+            set(Calendar.YEAR, uiState.selectedYear)
+            set(Calendar.MONTH, uiState.selectedMonthZeroBased)
+            set(Calendar.DAY_OF_MONTH, 1)
+            add(Calendar.MONTH, -1)
+        }
+        val prevYear = c.get(Calendar.YEAR)
+        val prevMonth = c.get(Calendar.MONTH)
+        val (s, e) = FinanceCalculator.monthBounds(prevYear, prevMonth)
+        val income = uiState.allTransactions.filter {
+            it.type == TransactionType.INCOME.name && it.transactionDateMillis in s until e
+        }.sumOf { it.amountMinor }
+        val expense = uiState.allTransactions.filter {
+            it.type == TransactionType.EXPENSE.name && it.transactionDateMillis in s until e
+        }.sumOf { it.amountMinor }
+        Triple(prevMonth, income, expense)
+    }
+    val prevMonthName = formatMonthYear(
+        year = if (uiState.selectedMonthZeroBased == 0) uiState.selectedYear - 1 else uiState.selectedYear,
+        monthZeroBased = prevTotals.first,
+        language = language
+    ).substringBefore(" ")
+
+    val unitSuffix = if (currencyMode == com.example.domain.model.CurrencyDisplayMode.SYMBOL) "৳" else "BDT"
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -78,8 +111,8 @@ fun InsightsScreen(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
                 Row(
@@ -89,98 +122,77 @@ fun InsightsScreen(
                 ) {
                     Text(
                         text = strings.insightsTitle,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.ExtraBold
                     )
-                    OutlinedButton(
+                    CircleIconButton(
+                        icon = Icons.Rounded.Download,
+                        contentDescription = "Export CSV",
                         onClick = onExportMonthCsv,
-                        modifier = Modifier.testTag("insights_export_csv_btn"),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("CSV")
-                    }
+                        testTag = "insights_export_csv_btn"
+                    )
                 }
             }
 
+            // White pill month selector matching Insights_d27b9822.png
             item {
-                MonthSelectorBar(
-                    year = uiState.selectedYear,
-                    monthZeroBased = uiState.selectedMonthZeroBased,
-                    language = language,
-                    onPrevMonth = onPrevMonth,
-                    onNextMonth = onNextMonth
-                )
-            }
-
-            // Monthly Income vs Expense Summary Card
-            item {
-                Card(
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surface
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = strings.monthlyComparison,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column {
-                                Text(
-                                    text = strings.incomeLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = semantic.incomeText
-                                )
-                                Text(
-                                    text = formatMoneyMinor(uiState.monthlyTotals.incomeMinor, currencyMode, TransactionType.INCOME),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = semantic.incomeText,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = strings.expenseLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = semantic.expenseText
-                                )
-                                Text(
-                                    text = formatMoneyMinor(uiState.monthlyTotals.expenseMinor, currencyMode, TransactionType.EXPENSE),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = semantic.expenseText,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = onPrevMonth) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous month")
                         }
-                        Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "${strings.netCashFlow}: ${formatMoneyMinor(uiState.monthlyTotals.netCashFlowMinor, currencyMode, explicitPlusMinus = true)}",
-                            style = MaterialTheme.typography.titleSmall,
+                            text = formatMonthYear(uiState.selectedYear, uiState.selectedMonthZeroBased, language),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        IconButton(onClick = onNextMonth) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next month")
+                        }
                     }
                 }
             }
 
-            // 6-Month Cash Flow Bar Chart
+            // 3 compact white metric cards (Income, Expenses, Net)
             item {
-                SixMonthChartCard(
-                    series = uiState.sixMonthSeries,
-                    title = strings.sixMonthTrend,
-                    incomeLabel = strings.incomeLabel,
-                    expenseLabel = strings.expenseLabel,
-                    language = language
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MetricPillCard(
+                        label = "${strings.incomeLabel} ($unitSuffix)",
+                        value = formatMoneyMinor(uiState.monthlyTotals.incomeMinor, currencyMode).removePrefix("৳").removePrefix("BDT ").trim(),
+                        valueColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MetricPillCard(
+                        label = "${strings.expenseLabel} ($unitSuffix)",
+                        value = formatMoneyMinor(uiState.monthlyTotals.expenseMinor, currencyMode).removePrefix("৳").removePrefix("BDT ").trim(),
+                        valueColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MetricPillCard(
+                        label = "${if (isBn) "নিট" else "Net"} ($unitSuffix)",
+                        value = formatMoneyMinor(uiState.monthlyTotals.netCashFlowMinor, currencyMode, explicitPlusMinus = uiState.monthlyTotals.netCashFlowMinor < 0).removePrefix("৳").removePrefix("BDT ").trim(),
+                        valueColor = if (uiState.monthlyTotals.netCashFlowMinor >= 0) MaterialTheme.colorScheme.primary else semantic.expenseText,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
+            // Spending by category horizontal bar chart card
             if (uiState.expenseBreakdown.isEmpty()) {
                 item {
                     EmptyStateCard(
@@ -191,247 +203,214 @@ fun InsightsScreen(
                 }
             } else {
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = strings.categoryBreakdown,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = strings.tapCategoryTip,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.height(14.dp))
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                SpendingDonutChart(
-                                    breakdown = uiState.expenseBreakdown,
-                                    categoryColorProvider = { catId ->
-                                        Color(uiState.categoriesById[catId]?.colorHex ?: 0xFF123D30L)
-                                    },
-                                    centerLabel = formatMoneyMinor(uiState.monthlyTotals.expenseMinor, currencyMode)
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        text = if (isBn) "ক্যাটাগরি অনুযায়ী খরচ" else "Spending by category",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
                 }
 
-                items(uiState.expenseBreakdown, key = { it.categoryId }) { item ->
-                    val cat = uiState.categoriesById[item.categoryId]
-                    val catColor = Color(cat?.colorHex ?: 0xFF123D30L)
-                    val pct = (item.percentage * 100f).roundToInt()
-
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onCategorySelected(item.categoryId) }
-                            .testTag("insight_category_${item.categoryId}"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                item {
+                    val topItems = uiState.expenseBreakdown.take(6)
+                    val maxMinor = (topItems.maxOfOrNull { it.totalMinor } ?: 1L).coerceAtLeast(1L)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        color = DeepEmerald
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 18.dp, vertical = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(catColor.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = iconForCategoryKey(cat?.iconKey ?: "category"),
-                                    contentDescription = resolveCategoryLabel(cat, strings),
-                                    tint = catColor,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                            topItems.forEachIndexed { idx, item ->
+                                val cat = uiState.categoriesById[item.categoryId]
+                                val label = resolveCategoryLabel(cat, strings)
+                                val ratio = (item.totalMinor.toFloat() / maxMinor.toFloat()).coerceIn(0.04f, 1f)
+                                val barColor = if (idx == 0) ChampagneGold else SoftMint.copy(alpha = 0.85f)
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onCategorySelected(item.categoryId) }
+                                        .padding(vertical = 2.dp)
+                                        .testTag("insight_category_${item.categoryId}"),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SoftMint.copy(alpha = 0.88f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.width(86.dp)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(18.dp)
+                                    ) {
+                                        Canvas(modifier = Modifier.fillMaxSize()) {
+                                            drawRoundRect(
+                                                color = barColor,
+                                                topLeft = Offset.Zero,
+                                                size = Size(size.width * ratio, size.height),
+                                                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = formatMoneyMinor(item.totalMinor, currencyMode),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = SoftMint,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = resolveCategoryLabel(cat, strings),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "$pct% • ${item.transactionCount} ${strings.transactionsCountLabel}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Text(
-                                text = formatMoneyMinor(item.totalMinor, currencyMode),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Bold
-                            )
                         }
                     }
                 }
+
+                // Compared with previous month card
+                item {
+                    Text(
+                        text = if (isBn) "$prevMonthName-এর সাথে তুলনা" else "Compared with $prevMonthName",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+
+                item {
+                    val expenseDelta = computeDeltaPercent(prevTotals.third, uiState.monthlyTotals.expenseMinor)
+                    val incomeDelta = computeDeltaPercent(prevTotals.second, uiState.monthlyTotals.incomeMinor)
+                    val topCat = uiState.expenseBreakdown.firstOrNull()
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 6.dp)
+                        ) {
+                            ComparisonRow(
+                                label = strings.expenseLabel,
+                                value = expenseDelta,
+                                valueColor = if (expenseDelta.startsWith("+")) semantic.expenseText else MaterialTheme.colorScheme.onSurface
+                            )
+                            HairlineDivider()
+                            ComparisonRow(
+                                label = strings.incomeLabel,
+                                value = incomeDelta,
+                                valueColor = if (incomeDelta.startsWith("+")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                            if (topCat != null) {
+                                HairlineDivider()
+                                ComparisonRow(
+                                    label = resolveCategoryLabel(uiState.categoriesById[topCat.categoryId], strings),
+                                    value = "${(topCat.percentage * 100f).roundToInt()}%",
+                                    valueColor = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Text(
+                        text = if (isBn) {
+                            "আপনার রেকর্ড করা লেনদেনের ভিত্তিতে।"
+                        } else {
+                            "Based on the transactions you recorded."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SpendingDonutChart(
-    breakdown: List<CategoryBreakdownItem>,
-    categoryColorProvider: (String) -> Color,
-    centerLabel: String
+private fun MetricPillCard(
+    label: String,
+    value: String,
+    valueColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier
 ) {
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    Box(
-        modifier = Modifier.size(168.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeWidth = 24.dp.toPx()
-            val inset = strokeWidth / 2f
-            val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
-            val topLeft = Offset(inset, inset)
-
-            drawArc(
-                color = trackColor,
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokeWidth)
-            )
-
-            var startAngle = -90f
-            val gapDegrees = if (breakdown.size > 1) 2.5f else 0f
-            breakdown.forEach { item ->
-                val sweep = (item.percentage * 360f - gapDegrees).coerceAtLeast(1f)
-                drawArc(
-                    color = categoryColorProvider(item.categoryId),
-                    startAngle = startAngle,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
-                )
-                startAngle += item.percentage * 360f
-            }
-        }
-        Text(
-            text = centerLabel,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-    }
-}
-
-@Composable
-private fun SixMonthChartCard(
-    series: List<MonthlySeriesPoint>,
-    title: String,
-    incomeLabel: String,
-    expenseLabel: String,
-    language: com.example.domain.model.ArthoLanguage
-) {
-    val semantic = LocalArthoColors.current
-    val maxVal = series.maxOfOrNull { maxOf(it.incomeMinor, it.expenseMinor) }?.coerceAtLeast(1L) ?: 1L
-
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LegendDot(color = semantic.incomeText, label = incomeLabel)
-                    LegendDot(color = semantic.expenseText, label = expenseLabel)
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(120.dp)
-            ) {
-                val count = series.size.coerceAtLeast(1)
-                val groupWidth = size.width / count
-                val barWidth = (groupWidth * 0.28f).coerceAtMost(18.dp.toPx())
-                val gap = 4.dp.toPx()
-                val corner = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-
-                series.forEachIndexed { index, point ->
-                    val centerX = groupWidth * index + groupWidth / 2f
-                    val incRatio = point.incomeMinor.toFloat() / maxVal.toFloat()
-                    val expRatio = point.expenseMinor.toFloat() / maxVal.toFloat()
-                    val incHeight = (size.height * incRatio).coerceAtLeast(if (point.incomeMinor > 0) 4.dp.toPx() else 2.dp.toPx())
-                    val expHeight = (size.height * expRatio).coerceAtLeast(if (point.expenseMinor > 0) 4.dp.toPx() else 2.dp.toPx())
-
-                    drawRoundRect(
-                        color = semantic.incomeText,
-                        topLeft = Offset(centerX - barWidth - gap / 2f, size.height - incHeight),
-                        size = Size(barWidth, incHeight),
-                        cornerRadius = corner
-                    )
-                    drawRoundRect(
-                        color = semantic.expenseText,
-                        topLeft = Offset(centerX + gap / 2f, size.height - expHeight),
-                        size = Size(barWidth, expHeight),
-                        cornerRadius = corner
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceAround
-            ) {
-                series.forEach { point ->
-                    Text(
-                        text = formatShortMonth(point.monthZeroBased, language),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
 
 @Composable
-private fun LegendDot(color: Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(color)
-        )
+private fun ComparisonRow(
+    label: String,
+    value: String,
+    valueColor: androidx.compose.ui.graphics.Color
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = valueColor
+        )
+    }
+}
+
+private fun computeDeltaPercent(previousMinor: Long, currentMinor: Long): String {
+    if (previousMinor <= 0L) {
+        return if (currentMinor > 0L) "New" else "0%"
+    }
+    val pct = (((currentMinor - previousMinor).toFloat() / previousMinor.toFloat()) * 100f).roundToInt()
+    return when {
+        pct > 0 -> "+$pct%"
+        else -> "$pct%"
     }
 }
