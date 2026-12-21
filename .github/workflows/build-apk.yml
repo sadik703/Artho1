@@ -152,15 +152,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          TAG="v1.0.${{ github.run_number }}"
           cp app/build/outputs/apk/debug/app-debug.apk Artho-latest.apk
-          if gh release view latest > /dev/null 2>&1; then
-            gh release upload latest Artho-latest.apk --clobber
-          else
-            gh release create latest Artho-latest.apk \
-              --title "Artho-অর্থ (Latest APK)" \
-              --notes "Tap **Artho-latest.apk** below to download and install on Android (Android 7.0+)." \
-              --latest
-          fi
+          gh release create "$TAG" Artho-latest.apk \
+            --title "Artho-অর্থ ($TAG)" \
+            --notes "Tap **Artho-latest.apk** below to download and install on Android (Android 7.0+)." \
+            --latest
           DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/latest/download/Artho-latest.apk"
           RELEASE_PAGE="https://github.com/${{ github.repository }}/releases/latest"
           {
@@ -168,4 +165,5 @@ jobs:
             echo "### Shareable Download Link (No GitHub login needed if repo is public)"
             echo "- Direct APK: ${DOWNLOAD_URL}"
             echo "- Release page: ${RELEASE_PAGE}"
+            echo "- Release tag: ${TAG}"
           } >> "$GITHUB_STEP_SUMMARY"
