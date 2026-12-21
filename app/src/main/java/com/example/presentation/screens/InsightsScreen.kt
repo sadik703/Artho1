@@ -1,8 +1,11 @@
 package com.example.presentation.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
@@ -31,13 +35,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,18 +57,21 @@ import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.formatMoneyMinor
 import com.example.core.localization.formatMonthYear
 import com.example.core.localization.resolveCategoryLabel
+import com.example.data.local.CategoryEntity
+import com.example.domain.CategoryBreakdownItem
 import com.example.domain.FinanceCalculator
 import com.example.domain.model.ArthoLanguage
+import com.example.domain.model.CurrencyDisplayMode
 import com.example.domain.model.TransactionType
 import com.example.presentation.ArthoUiState
 import com.example.presentation.components.CircleIconButton
 import com.example.presentation.components.EmptyStateCard
 import com.example.presentation.components.HairlineDivider
-import com.example.ui.theme.ChampagneGold
-import com.example.ui.theme.DeepEmerald
 import com.example.ui.theme.LocalArthoColors
-import com.example.ui.theme.SoftMint
 import java.util.Calendar
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 @Composable
@@ -192,7 +205,7 @@ fun InsightsScreen(
                 }
             }
 
-            // Spending by category horizontal bar chart card
+            // Spending by category interactive circular donut chart card
             if (uiState.expenseBreakdown.isEmpty()) {
                 item {
                     EmptyStateCard(
@@ -213,68 +226,15 @@ fun InsightsScreen(
                 }
 
                 item {
-                    val topItems = uiState.expenseBreakdown.take(6)
-                    val maxMinor = (topItems.maxOfOrNull { it.totalMinor } ?: 1L).coerceAtLeast(1L)
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
-                        color = DeepEmerald
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 18.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            topItems.forEachIndexed { idx, item ->
-                                val cat = uiState.categoriesById[item.categoryId]
-                                val label = resolveCategoryLabel(cat, strings)
-                                val ratio = (item.totalMinor.toFloat() / maxMinor.toFloat()).coerceIn(0.04f, 1f)
-                                val barColor = if (idx == 0) ChampagneGold else SoftMint.copy(alpha = 0.85f)
-
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { onCategorySelected(item.categoryId) }
-                                        .padding(vertical = 2.dp)
-                                        .testTag("insight_category_${item.categoryId}"),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SoftMint.copy(alpha = 0.88f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.width(86.dp)
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(18.dp)
-                                    ) {
-                                        Canvas(modifier = Modifier.fillMaxSize()) {
-                                            drawRoundRect(
-                                                color = barColor,
-                                                topLeft = Offset.Zero,
-                                                size = Size(size.width * ratio, size.height),
-                                                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Text(
-                                        text = formatMoneyMinor(item.totalMinor, currencyMode),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = SoftMint,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    InteractiveCategoryDonutCard(
+                        items = uiState.expenseBreakdown,
+                        categoriesById = uiState.categoriesById,
+                        totalExpenseMinor = uiState.monthlyTotals.expenseMinor,
+                        currencyMode = currencyMode,
+                        isBn = isBn,
+                        resetKey = "${uiState.selectedYear}-${uiState.selectedMonthZeroBased}",
+                        onViewCategoryTransactions = onCategorySelected
+                    )
                 }
 
                 // Compared with previous month card
@@ -414,3 +374,285 @@ private fun computeDeltaPercent(previousMinor: Long, currentMinor: Long): String
         else -> "$pct%"
     }
 }
+
+@Composable
+private fun InteractiveCategoryDonutCard(
+    items: List<CategoryBreakdownItem>,
+    categoriesById: Map<String, CategoryEntity>,
+    totalExpenseMinor: Long,
+    currencyMode: CurrencyDisplayMode,
+    isBn: Boolean,
+    resetKey: String,
+    onViewCategoryTransactions: (String) -> Unit
+) {
+    val strings = LocalArthoStrings.current
+    var selectedCategoryId by remember(resetKey) { mutableStateOf<String?>(null) }
+
+    val fallbackPalette = listOf(
+        Color(0xFF113D31),
+        Color(0xFFD4B46A),
+        Color(0xFF0369A1),
+        Color(0xFFA6402F),
+        Color(0xFF6D28D9),
+        Color(0xFF0F766E)
+    )
+
+    val slices = remember(items, categoriesById, totalExpenseMinor) {
+        val total = items.sumOf { it.totalMinor }.coerceAtLeast(1L).toFloat()
+        var startDeg = -90f
+        items.mapIndexed { index, item ->
+            val sweep = (item.totalMinor.toFloat() / total) * 360f
+            val color = categoriesById[item.categoryId]?.let { Color(it.colorHex) }
+                ?: fallbackPalette[index % fallbackPalette.size]
+            val start = startDeg
+            startDeg += sweep
+            Triple(item, color, start to sweep)
+        }
+    }
+
+    val selectedItem = remember(selectedCategoryId, items) {
+        items.find { it.categoryId == selectedCategoryId }
+    }
+
+    // Animate stroke weights smoothly when user taps a slice or legend item
+    val animatedStrokeMultipliers = slices.map { (item, _, _) ->
+        val isSelected = selectedCategoryId == item.categoryId
+        val target = when {
+            selectedCategoryId == null -> 1f
+            isSelected -> 1.28f
+            else -> 0.88f
+        }
+        animateFloatAsState(
+            targetValue = target,
+            animationSpec = tween(durationMillis = 220),
+            label = "sliceStroke_${item.categoryId}"
+        ).value
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(220.dp)
+                    .pointerInput(slices) {
+                        detectTapGestures { offset ->
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val dx = offset.x - center.x
+                            val dy = offset.y - center.y
+                            val dist = hypot(dx, dy)
+                            val outerRadius = minOf(size.width, size.height) / 2f
+                            val innerRadius = outerRadius * 0.56f
+                            if (dist < innerRadius) {
+                                // Tap center hole to clear selection
+                                selectedCategoryId = null
+                            } else if (dist <= outerRadius + 16f) {
+                                var angleDeg = (atan2(dy, dx) * (180.0 / PI)).toFloat()
+                                if (angleDeg < -90f) angleDeg += 360f
+                                val hit = slices.find { (_, _, span) ->
+                                    val (start, sweep) = span
+                                    angleDeg >= start && angleDeg <= start + sweep
+                                }?.first
+                                if (hit != null) {
+                                    selectedCategoryId = if (selectedCategoryId == hit.categoryId) {
+                                        null
+                                    } else {
+                                        hit.categoryId
+                                    }
+                                }
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val baseStroke = 26.dp.toPx()
+                    val diameter = minOf(size.width, size.height) - baseStroke * 1.4f
+                    val topLeft = Offset(
+                        (size.width - diameter) / 2f,
+                        (size.height - diameter) / 2f
+                    )
+                    val arcSize = Size(diameter, diameter)
+                    val gapDegrees = if (slices.size > 1) 2.2f else 0f
+
+                    slices.forEachIndexed { idx, (item, color, span) ->
+                        val (startAngle, sweepAngle) = span
+                        val isSelected = selectedCategoryId == item.categoryId
+                        val alpha = when {
+                            selectedCategoryId == null -> 1f
+                            isSelected -> 1f
+                            else -> 0.36f
+                        }
+                        val adjustedSweep = (sweepAngle - gapDegrees).coerceAtLeast(1.5f)
+                        drawArc(
+                            color = color.copy(alpha = alpha),
+                            startAngle = startAngle + gapDegrees / 2f,
+                            sweepAngle = adjustedSweep,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(
+                                width = baseStroke * animatedStrokeMultipliers[idx],
+                                cap = StrokeCap.Butt
+                            )
+                        )
+                    }
+                }
+
+                // Center readout updates live when user taps any slice
+                Column(
+                    modifier = Modifier.padding(horizontal = 36.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (selectedItem != null) {
+                        val cat = categoriesById[selectedItem.categoryId]
+                        val pct = (selectedItem.percentage * 100f).roundToInt()
+                        Text(
+                            text = resolveCategoryLabel(cat, strings),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = formatMoneyMinor(selectedItem.totalMinor, currencyMode),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "$pct%",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = cat?.let { Color(it.colorHex) } ?: MaterialTheme.colorScheme.primary
+                        )
+                    } else {
+                        Text(
+                            text = if (isBn) "মোট খরচ" else "Total spent",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = formatMoneyMinor(totalExpenseMinor, currencyMode),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = if (isBn) "${items.size}টি ক্যাটাগরি" else "${items.size} categories",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            if (selectedItem != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    onClick = { onViewCategoryTransactions(selectedItem.categoryId) },
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.testTag("donut_view_tx_btn")
+                ) {
+                    Text(
+                        text = if (isBn) "লেনদেন দেখুন" else "View transactions",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = if (isBn) "বিস্তারিত দেখতে বৃত্তে ট্যাপ করুন" else "Tap a slice to explore",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            HairlineDivider()
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Interactive legend list synced with the circle chart
+            slices.forEach { (item, color, _) ->
+                val cat = categoriesById[item.categoryId]
+                val label = resolveCategoryLabel(cat, strings)
+                val pct = (item.percentage * 100f).roundToInt()
+                val isSelected = selectedCategoryId == item.categoryId
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (isSelected) color.copy(alpha = 0.10f)
+                            else Color.Transparent
+                        )
+                        .clickable {
+                            if (isSelected) {
+                                onViewCategoryTransactions(item.categoryId)
+                            } else {
+                                selectedCategoryId = item.categoryId
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                        .testTag("insight_category_${item.categoryId}"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(color)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "$pct%",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 10.dp)
+                    )
+                    Text(
+                        text = formatMoneyMinor(item.totalMinor, currencyMode),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+

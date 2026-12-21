@@ -85,7 +85,7 @@ fun TransactionDetailScreen(
     val strings = LocalArthoStrings.current
     val txType = TransactionType.fromRaw(transaction.type)
     val categoryLabel = resolveCategoryLabel(category, strings)
-    val titleText = if (transaction.note.isNotBlank()) transaction.note else categoryLabel
+    val titleText = categoryLabel
     val isBn = language == ArthoLanguage.BN
 
     var showOptionsSheet by remember { mutableStateOf(false) }

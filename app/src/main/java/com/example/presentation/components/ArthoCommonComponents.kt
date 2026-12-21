@@ -205,14 +205,15 @@ fun TransactionRowCard(
     } else {
         MaterialTheme.colorScheme.onSurface
     }
-    val primaryTitle = if (transaction.note.isNotBlank()) transaction.note else categoryTitle
+    val primaryTitle = categoryTitle
     val subtitle = buildString {
-        append(if (txType == TransactionType.INCOME && transaction.note.isNotBlank()) strings.incomeLabel else categoryTitle)
-        if (showTime) {
+        if (transaction.note.isNotBlank()) {
+            append(transaction.note.trim())
             append(" · ")
+        }
+        if (showTime) {
             append(com.example.core.localization.formatTimeShort(transaction.transactionDateMillis))
         } else {
-            append(" · ")
             append(formatFullDate(transaction.transactionDateMillis, language))
         }
     }

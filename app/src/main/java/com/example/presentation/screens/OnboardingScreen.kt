@@ -1,6 +1,8 @@
 package com.example.presentation.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,13 +35,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
+import com.example.R
 import com.example.core.localization.LocalArthoStrings
 import com.example.data.remote.GoogleAuthHelper
 import com.example.domain.model.ArthoLanguage
@@ -85,20 +90,19 @@ fun OnboardingScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 28.dp, vertical = 48.dp)
             ) {
-                Box(
+                Image(
+                    painter = painterResource(id = R.drawable.ic_artho_brand_logo),
+                    contentDescription = strings.appTitle,
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(PureWhite),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "A",
-                        color = DeepEmerald,
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
+                        .size(76.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .border(
+                            width = 1.dp,
+                            color = PureWhite.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(22.dp)
+                        )
+                )
 
                 Spacer(modifier = Modifier.height(28.dp))
 
