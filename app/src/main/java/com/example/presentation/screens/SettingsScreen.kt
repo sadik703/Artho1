@@ -1,7 +1,10 @@
 package com.example.presentation.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,22 +28,31 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,14 +64,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import com.example.R
 import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.syncStateLabel
 import com.example.data.remote.GoogleAuthHelper
@@ -68,17 +84,13 @@ import com.example.domain.model.CurrencyDisplayMode
 import com.example.domain.model.ThemePreference
 import com.example.presentation.ArthoUiState
 import com.example.presentation.components.CircleIconButton
-import com.example.presentation.components.GoogleSignInButton
 import com.example.presentation.components.HairlineDivider
 import com.example.presentation.components.SyncStatusChip
-
-private enum class SettingsPickerDialog {
-    LANGUAGE,
-    CURRENCY,
-    APPEARANCE,
-    BACKUP_EXPORT,
-    PRIVACY
-}
+import com.example.ui.theme.ChampagneGold
+import com.example.ui.theme.DeepEmerald
+import com.example.ui.theme.DeepEmeraldDarker
+import com.example.ui.theme.PureWhite
+import com.example.ui.theme.SoftMint
 
 @Composable
 fun SettingsScreen(
@@ -110,23 +122,16 @@ fun SettingsScreen(
 
     var isSigningIn by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
-    var activePicker by remember { mutableStateOf<SettingsPickerDialog?>(null) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
     var confirmDeleteCloud by remember { mutableStateOf(false) }
     var confirmClearLocal by remember { mutableStateOf(false) }
 
     val displayName = uiState.signedInDisplayName?.takeIf { it.isNotBlank() }
         ?: uiState.signedInEmail?.substringBefore("@")?.takeIf { it.isNotBlank() }
         ?: if (isBn) "লোকাল অ্যাকাউন্ট" else "Local account"
-    val avatarLetter = if (uiState.signedInUid != null) {
-        displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "A"
-    } else {
-        "A"
-    }
-
-    val themeLabel = when (uiState.preferences.themePreference) {
-        ThemePreference.SYSTEM -> strings.themeSystem
-        ThemePreference.LIGHT -> strings.themeLight
-        ThemePreference.DARK -> strings.themeDark
+    val avatarLetter = displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "A"
+    val activeCategoryCount = remember(uiState.categories) {
+        uiState.categories.count { !it.isArchived }
     }
 
     Scaffold(
@@ -147,7 +152,7 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Header: circular back + centered Settings title
+                // Header
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -170,34 +175,57 @@ fun SettingsScreen(
                     }
                 }
 
-                // Profile & Google Sign-In Card matching Settings_7d7a4b0a.png
+                // Emerald Account & Cloud Backup Hero Card
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(DeepEmerald, DeepEmeraldDarker)
+                                )
+                            )
+                            .padding(20.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(18.dp)
-                        ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(54.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = avatarLetter,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
+                                if (uiState.signedInUid != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(54.dp)
+                                            .clip(CircleShape)
+                                            .background(ChampagneGold.copy(alpha = 0.22f))
+                                            .border(
+                                                width = 1.5.dp,
+                                                color = ChampagneGold.copy(alpha = 0.6f),
+                                                shape = CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = avatarLetter,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = PureWhite
+                                        )
+                                    }
+                                } else {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.ic_artho_brand_logo),
+                                        contentDescription = strings.appTitle,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(54.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .border(
+                                                width = 1.5.dp,
+                                                color = PureWhite.copy(alpha = 0.25f),
+                                                shape = RoundedCornerShape(16.dp)
+                                            )
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(14.dp))
@@ -206,33 +234,30 @@ fun SettingsScreen(
                                         text = displayName,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = PureWhite,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Spacer(modifier = Modifier.height(3.dp))
                                     Text(
                                         text = if (uiState.signedInUid == null) {
-                                            if (isBn) "শুধু এই ফোনে। ব্যাকআপের জন্য সাইন ইন করুন।"
-                                            else "Local only. Sign in to back up."
+                                            if (isBn) "ফোনে সংরক্ষিত · ব্যাকআপের জন্য সাইন ইন করুন"
+                                            else "Saved on device · Sign in to back up"
                                         } else {
                                             uiState.signedInEmail ?: syncStateLabel(uiState.syncBannerState, strings)
                                         },
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = SoftMint.copy(alpha = 0.82f),
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(16.dp))
 
                             if (uiState.signedInUid == null) {
-                                GoogleSignInButton(
-                                    text = strings.signInWithGoogle,
-                                    isLoading = isSigningIn,
-                                    testTag = "google_sign_in_btn",
+                                Button(
                                     onClick = {
                                         authError = null
                                         isSigningIn = true
@@ -254,15 +279,61 @@ fun SettingsScreen(
                                                 isSigningIn = false
                                             }
                                         )
-                                    }
-                                )
-                                if (!authError.isNullOrBlank()) {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = authError.orEmpty(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error
+                                    },
+                                    enabled = !isSigningIn,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .testTag("google_sign_in_btn"),
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = PureWhite,
+                                        contentColor = DeepEmerald
                                     )
+                                ) {
+                                    if (isSigningIn) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp,
+                                            color = DeepEmerald
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(SoftMint),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "G",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = DeepEmerald
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Text(
+                                            text = strings.signInWithGoogle,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                if (!authError.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.errorContainer
+                                    ) {
+                                        Text(
+                                            text = authError.orEmpty(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                        )
+                                    }
                                 }
                             } else {
                                 SyncStatusChip(
@@ -270,14 +341,21 @@ fun SettingsScreen(
                                     onClick = onSyncNow
                                 )
                                 if (!uiState.lastSyncError.isNullOrBlank()) {
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = uiState.lastSyncError,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.errorContainer
+                                    ) {
+                                        Text(
+                                            text = uiState.lastSyncError,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                        )
+                                    }
                                 }
-                                Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(modifier = Modifier.height(14.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -289,11 +367,15 @@ fun SettingsScreen(
                                             .weight(1f)
                                             .height(48.dp)
                                             .testTag("sync_now_btn"),
-                                        shape = RoundedCornerShape(999.dp)
+                                        shape = RoundedCornerShape(999.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = PureWhite,
+                                            contentColor = DeepEmerald
+                                        )
                                     ) {
                                         Icon(Icons.Rounded.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text(strings.syncNow, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(strings.syncNow, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     OutlinedButton(
                                         onClick = {
@@ -305,11 +387,15 @@ fun SettingsScreen(
                                             .weight(1f)
                                             .height(48.dp)
                                             .testTag("sign_out_btn"),
-                                        shape = RoundedCornerShape(999.dp)
+                                        shape = RoundedCornerShape(999.dp),
+                                        border = BorderStroke(1.dp, PureWhite.copy(alpha = 0.35f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            contentColor = PureWhite
+                                        )
                                     ) {
                                         Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text(strings.signOut, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(strings.signOut, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -317,9 +403,9 @@ fun SettingsScreen(
                     }
                 }
 
-                // PREFERENCES section
+                // Inline Quick Preferences (Language, Currency, Appearance) — zero modal popups needed!
                 item {
-                    SectionLabel(strings.preferencesSection.uppercase())
+                    SettingsSectionHeader(strings.preferencesSection)
                     Spacer(modifier = Modifier.height(8.dp))
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -329,263 +415,326 @@ fun SettingsScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 4.dp)
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            SettingsRow(
-                                label = strings.languageSetting,
-                                value = if (uiState.preferences.language == ArthoLanguage.BN) "বাংলা" else "English",
-                                onClick = { activePicker = SettingsPickerDialog.LANGUAGE },
-                                testTag = "settings_lang_row"
-                            )
-                            HairlineDivider()
-                            SettingsRow(
-                                label = strings.currencyDisplaySetting,
-                                value = if (uiState.preferences.currencyDisplayMode == CurrencyDisplayMode.SYMBOL) "৳" else "BDT",
-                                onClick = { activePicker = SettingsPickerDialog.CURRENCY },
-                                testTag = "settings_curr_row"
-                            )
-                            HairlineDivider()
-                            SettingsRow(
-                                label = strings.themeSetting,
-                                value = themeLabel,
-                                onClick = { activePicker = SettingsPickerDialog.APPEARANCE },
-                                testTag = "settings_theme_row"
-                            )
-                            HairlineDivider()
-                            SettingsRow(
-                                label = strings.categoriesSection,
-                                value = "${uiState.categories.count { !it.isArchived }}",
-                                showChevron = true,
-                                onClick = onOpenCategories,
-                                testTag = "settings_categories_row"
-                            )
-                        }
-                    }
-                }
-
-                // DATA & PRIVACY section
-                item {
-                    SectionLabel(if (isBn) "ডেটা ও গোপনীয়তা" else "DATA & PRIVACY")
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 4.dp)
-                        ) {
-                            SettingsRow(
-                                label = strings.backupExportSection,
-                                value = "CSV · JSON",
-                                valueColor = MaterialTheme.colorScheme.primary,
-                                onClick = { activePicker = SettingsPickerDialog.BACKUP_EXPORT },
-                                testTag = "settings_backup_row"
-                            )
-                            HairlineDivider()
-                            SettingsRow(
-                                label = if (isBn) "সিঙ্ক অবস্থা" else "Sync status",
-                                value = syncStateLabel(uiState.syncBannerState, strings),
-                                onClick = {
-                                    if (uiState.signedInUid != null) onSyncNow()
-                                },
-                                testTag = "settings_sync_row"
-                            )
-                            HairlineDivider()
-                            SettingsRow(
-                                label = strings.replayOnboarding,
-                                value = "",
-                                showChevron = true,
-                                onClick = onReplayOnboarding,
-                                testTag = "settings_replay_intro_row"
-                            )
-                            HairlineDivider()
-                            SettingsRow(
-                                label = strings.privacyNoticeTitle,
-                                value = if (isBn) "পড়ুন" else "Read",
-                                onClick = { activePicker = SettingsPickerDialog.PRIVACY },
-                                testTag = "settings_privacy_row"
-                            )
-                            if (uiState.signedInUid != null) {
-                                HairlineDivider()
-                                SettingsRow(
-                                    label = strings.deleteCloudData,
-                                    labelColor = MaterialTheme.colorScheme.error,
-                                    value = "",
-                                    onClick = { confirmDeleteCloud = true },
-                                    testTag = "settings_delete_cloud_row"
-                                )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1.25f)) {
+                                    Text(
+                                        text = strings.languageSetting,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(start = 2.dp, bottom = 6.dp)
+                                    )
+                                    SettingsDualPill(
+                                        leftLabel = "English",
+                                        rightLabel = "বাংলা",
+                                        leftSelected = uiState.preferences.language == ArthoLanguage.EN,
+                                        onSelectLeft = { onSelectLanguage(ArthoLanguage.EN) },
+                                        onSelectRight = { onSelectLanguage(ArthoLanguage.BN) },
+                                        leftTestTag = "settings_lang_en",
+                                        rightTestTag = "settings_lang_bn"
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = strings.currencyDisplaySetting,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(start = 2.dp, bottom = 6.dp)
+                                    )
+                                    SettingsDualPill(
+                                        leftLabel = "৳",
+                                        rightLabel = "BDT",
+                                        leftSelected = uiState.preferences.currencyDisplayMode == CurrencyDisplayMode.SYMBOL,
+                                        onSelectLeft = { onSelectCurrencyMode(CurrencyDisplayMode.SYMBOL) },
+                                        onSelectRight = { onSelectCurrencyMode(CurrencyDisplayMode.CODE) },
+                                        leftTestTag = "settings_curr_symbol",
+                                        rightTestTag = "settings_curr_code"
+                                    )
+                                }
                             }
-                            HairlineDivider()
-                            SettingsRow(
-                                label = if (isBn) "আমার সব ডেটা মুছুন" else "Delete my data",
-                                labelColor = MaterialTheme.colorScheme.error,
-                                value = "",
-                                onClick = { confirmClearLocal = true },
-                                testTag = "settings_clear_local_row"
-                            )
+
+                            Column {
+                                Text(
+                                    text = strings.themeSetting,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 2.dp, bottom = 6.dp)
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(MaterialTheme.colorScheme.background)
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    ThemeSegmentButton(
+                                        icon = Icons.Rounded.BrightnessAuto,
+                                        label = strings.themeSystem,
+                                        selected = uiState.preferences.themePreference == ThemePreference.SYSTEM,
+                                        onClick = { onSelectTheme(ThemePreference.SYSTEM) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    ThemeSegmentButton(
+                                        icon = Icons.Rounded.LightMode,
+                                        label = strings.themeLight,
+                                        selected = uiState.preferences.themePreference == ThemePreference.LIGHT,
+                                        onClick = { onSelectTheme(ThemePreference.LIGHT) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    ThemeSegmentButton(
+                                        icon = Icons.Rounded.DarkMode,
+                                        label = strings.themeDark,
+                                        selected = uiState.preferences.themePreference == ThemePreference.DARK,
+                                        onClick = { onSelectTheme(ThemePreference.DARK) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                // Footer matching Settings_7d7a4b0a.png
+                // Categories shortcut card
                 item {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = if (isBn) {
-                            "${strings.appTitle} 1.0 · আপনার অর্থ বুঝুন।"
-                        } else {
-                            "${strings.appTitle} 1.0 · Understand your money."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
+                    Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 20.dp)
-                    )
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(onClick = onOpenCategories)
+                            .testTag("settings_categories_row"),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        SettingsActionRow(
+                            icon = Icons.Rounded.Category,
+                            iconBg = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            title = strings.categoriesSection,
+                            subtitle = if (isBn) "$activeCategoryCount টি সক্রিয় ক্যাটাগরি" else "$activeCategoryCount active categories",
+                            trailingBadge = "$activeCategoryCount",
+                            showChevron = true,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                        )
+                    }
+                }
+
+                // Data & Backup section — direct 1-tap actions!
+                item {
+                    SettingsSectionHeader(if (isBn) "ডেটা ও ব্যাকআপ" else "Data & backup")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                        ) {
+                            SettingsActionRow(
+                                icon = Icons.Rounded.Download,
+                                iconBg = MaterialTheme.colorScheme.primaryContainer,
+                                iconTint = MaterialTheme.colorScheme.primary,
+                                title = strings.exportCsv,
+                                subtitle = if (isBn) "সব লেনদেন স্প্রেডশিট ফাইল হিসেবে" else "Share all transactions as CSV",
+                                showChevron = true,
+                                modifier = Modifier
+                                    .clickable(onClick = onExportAllCsv)
+                                    .padding(vertical = 13.dp)
+                                    .testTag("settings_export_csv_btn")
+                            )
+                            HairlineDivider()
+                            SettingsActionRow(
+                                icon = Icons.Rounded.Backup,
+                                iconBg = MaterialTheme.colorScheme.primaryContainer,
+                                iconTint = MaterialTheme.colorScheme.primary,
+                                title = strings.exportJsonBackup,
+                                subtitle = if (isBn) "সম্পূর্ণ ব্যাকআপ ফাইল সংরক্ষণ করুন" else "Save a full JSON backup file",
+                                showChevron = true,
+                                modifier = Modifier
+                                    .clickable(onClick = onExportJsonBackup)
+                                    .padding(vertical = 13.dp)
+                                    .testTag("settings_export_json_btn")
+                            )
+                            HairlineDivider()
+                            SettingsActionRow(
+                                icon = Icons.Rounded.Restore,
+                                iconBg = MaterialTheme.colorScheme.tertiaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                title = strings.restoreJsonBackup,
+                                subtitle = if (isBn) "আগের ব্যাকআপ থেকে ফিরিয়ে আনুন" else "Import from a saved JSON backup",
+                                showChevron = true,
+                                modifier = Modifier
+                                    .clickable(onClick = onRestoreJsonBackup)
+                                    .padding(vertical = 13.dp)
+                                    .testTag("settings_restore_json_btn")
+                            )
+                            HairlineDivider()
+                            SettingsActionRow(
+                                icon = Icons.Rounded.CloudDone,
+                                iconBg = MaterialTheme.colorScheme.surfaceVariant,
+                                iconTint = MaterialTheme.colorScheme.primary,
+                                title = if (isBn) "সিঙ্ক অবস্থা" else "Sync status",
+                                subtitle = syncStateLabel(uiState.syncBannerState, strings),
+                                modifier = Modifier
+                                    .clickable(enabled = uiState.signedInUid != null, onClick = onSyncNow)
+                                    .padding(vertical = 13.dp)
+                                    .testTag("settings_sync_row")
+                            )
+                        }
+                    }
+                }
+
+                // About section
+                item {
+                    SettingsSectionHeader(if (isBn) "অ্যাপ সম্পর্কে" else "About")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                        ) {
+                            SettingsActionRow(
+                                icon = Icons.Rounded.HelpOutline,
+                                iconBg = MaterialTheme.colorScheme.surfaceVariant,
+                                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                title = strings.replayOnboarding,
+                                showChevron = true,
+                                modifier = Modifier
+                                    .clickable(onClick = onReplayOnboarding)
+                                    .padding(vertical = 13.dp)
+                                    .testTag("settings_replay_intro_row")
+                            )
+                            HairlineDivider()
+                            SettingsActionRow(
+                                icon = Icons.Rounded.PrivacyTip,
+                                iconBg = MaterialTheme.colorScheme.surfaceVariant,
+                                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                title = strings.privacyNoticeTitle,
+                                showChevron = true,
+                                modifier = Modifier
+                                    .clickable { showPrivacyDialog = true }
+                                    .padding(vertical = 13.dp)
+                                    .testTag("settings_privacy_row")
+                            )
+                        }
+                    }
+                }
+
+                // Danger zone card
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                        ) {
+                            if (uiState.signedInUid != null) {
+                                SettingsActionRow(
+                                    icon = Icons.Rounded.DeleteForever,
+                                    iconBg = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                                    iconTint = MaterialTheme.colorScheme.error,
+                                    title = strings.deleteCloudData,
+                                    titleColor = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier
+                                        .clickable { confirmDeleteCloud = true }
+                                        .padding(vertical = 13.dp)
+                                        .testTag("settings_delete_cloud_row")
+                                )
+                                HairlineDivider()
+                            }
+                            SettingsActionRow(
+                                icon = Icons.Rounded.DeleteForever,
+                                iconBg = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                                iconTint = MaterialTheme.colorScheme.error,
+                                title = if (isBn) "আমার সব লোকাল ডেটা মুছুন" else "Delete all local data",
+                                titleColor = MaterialTheme.colorScheme.error,
+                                modifier = Modifier
+                                    .clickable { confirmClearLocal = true }
+                                    .padding(vertical = 13.dp)
+                                    .testTag("settings_clear_local_row")
+                            )
+                        }
+                    }
+                }
+
+                // Branded footer
+                item {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 22.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_artho_brand_logo),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isBn) {
+                                "${strings.appTitle} 1.0 · আপনার অর্থ বুঝুন।"
+                            } else {
+                                "${strings.appTitle} 1.0 · Understand your money."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
     }
 
-    when (activePicker) {
-        SettingsPickerDialog.LANGUAGE -> {
-            OptionPickerDialog(
-                title = strings.languageSetting,
-                options = listOf(
-                    "English" to (uiState.preferences.language == ArthoLanguage.EN),
-                    "বাংলা" to (uiState.preferences.language == ArthoLanguage.BN)
-                ),
-                onSelect = { idx ->
-                    onSelectLanguage(if (idx == 0) ArthoLanguage.EN else ArthoLanguage.BN)
-                    activePicker = null
-                },
-                onDismiss = { activePicker = null }
-            )
-        }
-        SettingsPickerDialog.CURRENCY -> {
-            OptionPickerDialog(
-                title = strings.currencyDisplaySetting,
-                options = listOf(
-                    "BDT" to (uiState.preferences.currencyDisplayMode == CurrencyDisplayMode.CODE),
-                    "৳" to (uiState.preferences.currencyDisplayMode == CurrencyDisplayMode.SYMBOL)
-                ),
-                onSelect = { idx ->
-                    onSelectCurrencyMode(if (idx == 0) CurrencyDisplayMode.CODE else CurrencyDisplayMode.SYMBOL)
-                    activePicker = null
-                },
-                onDismiss = { activePicker = null }
-            )
-        }
-        SettingsPickerDialog.APPEARANCE -> {
-            OptionPickerDialog(
-                title = strings.themeSetting,
-                options = listOf(
-                    strings.themeSystem to (uiState.preferences.themePreference == ThemePreference.SYSTEM),
-                    strings.themeLight to (uiState.preferences.themePreference == ThemePreference.LIGHT),
-                    strings.themeDark to (uiState.preferences.themePreference == ThemePreference.DARK)
-                ),
-                onSelect = { idx ->
-                    val chosen = when (idx) {
-                        1 -> ThemePreference.LIGHT
-                        2 -> ThemePreference.DARK
-                        else -> ThemePreference.SYSTEM
-                    }
-                    onSelectTheme(chosen)
-                    activePicker = null
-                },
-                onDismiss = { activePicker = null }
-            )
-        }
-        SettingsPickerDialog.BACKUP_EXPORT -> {
-            AlertDialog(
-                onDismissRequest = { activePicker = null },
-                title = { Text(strings.backupExportSection) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                activePicker = null
-                                onExportAllCsv()
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("settings_export_csv_btn"),
-                            shape = RoundedCornerShape(999.dp)
-                        ) {
-                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(strings.exportCsv)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                activePicker = null
-                                onExportJsonBackup()
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("settings_export_json_btn"),
-                            shape = RoundedCornerShape(999.dp)
-                        ) {
-                            Icon(Icons.Rounded.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(strings.exportJsonBackup)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                activePicker = null
-                                onRestoreJsonBackup()
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("settings_restore_json_btn"),
-                            shape = RoundedCornerShape(999.dp)
-                        ) {
-                            Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(strings.restoreJsonBackup)
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { activePicker = null }) {
-                        Text(strings.cancel)
-                    }
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            title = { Text(strings.privacyNoticeTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = strings.privacyNoticeBody,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = strings.disclaimerFooter,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-            )
-        }
-        SettingsPickerDialog.PRIVACY -> {
-            AlertDialog(
-                onDismissRequest = { activePicker = null },
-                title = { Text(strings.privacyNoticeTitle) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = strings.privacyNoticeBody,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = strings.disclaimerFooter,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { activePicker = null }) {
-                        Text(strings.save)
-                    }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDialog = false }) {
+                    Text(strings.save)
                 }
-            )
-        }
-        null -> Unit
+            }
+        )
     }
 
     if (confirmDeleteCloud) {
@@ -632,57 +781,81 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+private fun SettingsSectionHeader(text: String) {
     Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 6.dp, top = 4.dp)
+        modifier = Modifier.padding(start = 6.dp, top = 2.dp)
     )
 }
 
 @Composable
-private fun SettingsRow(
-    label: String,
-    value: String,
-    onClick: () -> Unit,
-    labelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    valueColor: Color = MaterialTheme.colorScheme.onSurface,
-    showChevron: Boolean = false,
-    testTag: String
+private fun SettingsActionRow(
+    icon: ImageVector,
+    iconBg: Color,
+    iconTint: Color,
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    titleColor: Color = MaterialTheme.colorScheme.onSurface,
+    trailingBadge: String? = null,
+    showChevron: Boolean = false
 ) {
-    val effectiveLabelColor = if (labelColor == MaterialTheme.colorScheme.onSurfaceVariant) {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    } else {
-        labelColor
-    }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 15.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (labelColor == MaterialTheme.colorScheme.error) FontWeight.SemiBold else FontWeight.Medium,
-            color = effectiveLabelColor,
-            modifier = Modifier.weight(1f)
-        )
-        if (value.isNotEmpty()) {
-            Spacer(modifier = Modifier.width(12.dp))
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(iconBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = value,
+                text = title,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = valueColor,
+                fontWeight = FontWeight.SemiBold,
+                color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (trailingBadge != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Text(
+                    text = trailingBadge,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
         }
         if (showChevron) {
             Spacer(modifier = Modifier.width(4.dp))
@@ -697,43 +870,92 @@ private fun SettingsRow(
 }
 
 @Composable
-private fun OptionPickerDialog(
-    title: String,
-    options: List<Pair<String, Boolean>>,
-    onSelect: (Int) -> Unit,
-    onDismiss: () -> Unit
+private fun SettingsDualPill(
+    leftLabel: String,
+    rightLabel: String,
+    leftSelected: Boolean,
+    onSelectLeft: () -> Unit,
+    onSelectRight: () -> Unit,
+    leftTestTag: String,
+    rightTestTag: String
 ) {
-    val strings = LocalArthoStrings.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column {
-                options.forEachIndexed { index, (label, isSelected) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelect(index) }
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = isSelected,
-                            onClick = { onSelect(index) }
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(999.dp))
+            .background(MaterialTheme.colorScheme.background)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (leftSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                .clickable(onClick = onSelectLeft)
+                .testTag(leftTestTag),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = leftLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (leftSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+            )
         }
-    )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (!leftSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                .clickable(onClick = onSelectRight)
+                .testTag(rightTestTag),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = rightLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (!leftSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeSegmentButton(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
