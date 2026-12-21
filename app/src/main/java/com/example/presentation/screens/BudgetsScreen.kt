@@ -1,5 +1,6 @@
 package com.example.presentation.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -47,16 +48,19 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -65,8 +69,11 @@ import androidx.compose.ui.unit.dp
 import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.formatMoneyMinor
 import com.example.core.localization.formatMonthYear
+import com.example.core.localization.formatShortMonth
 import com.example.core.localization.resolveCategoryLabel
+import com.example.domain.BudgetPeriod
 import com.example.domain.FinanceCalculator
+import com.example.domain.LedgerTransaction
 import com.example.domain.model.ArthoLanguage
 import com.example.domain.model.TransactionType
 import com.example.presentation.ArthoUiState
@@ -78,6 +85,7 @@ import com.example.ui.theme.DeepEmerald
 import com.example.ui.theme.LocalArthoColors
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.SoftMint
+import java.util.Calendar
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,7 +94,13 @@ fun BudgetsScreen(
     uiState: ArthoUiState,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onSaveBudget: (existingId: String?, categoryId: String?, amountMinor: Long, threshold: Int) -> Unit,
+    onSaveBudget: (
+        existingId: String?,
+        categoryId: String?,
+        amountMinor: Long,
+        threshold: Int,
+        period: BudgetPeriod
+    ) -> Unit,
     onDeleteBudget: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -96,20 +110,83 @@ fun BudgetsScreen(
     val language = uiState.preferences.language
     val isBn = language == ArthoLanguage.BN
 
+    var activePeriod by remember { mutableStateOf(BudgetPeriod.MONTHLY) }
+    var selectedWeekAnchorMillis by remember { mutableLongStateOf(FinanceCalculator.weekBounds(System.currentTimeMillis()).first) }
     var showEditor by remember { mutableStateOf(false) }
     var editingBudget by remember { mutableStateOf<BudgetUiItem?>(null) }
     var confirmDeleteId by remember { mutableStateOf<String?>(null) }
 
-    val overallBudget = uiState.budgets.firstOrNull { it.category == null }
-    val categoryBudgets = uiState.budgets.filter { it.category != null }
+    val weeklyBudgetsRaw = remember(uiState.budgets) {
+        uiState.budgets.filter { it.period == BudgetPeriod.WEEKLY }
+    }
+    val monthlyBudgets = remember(uiState.budgets) {
+        uiState.budgets.filter { it.period == BudgetPeriod.MONTHLY }
+    }
+
+    // Recompute weekly budgets against whichever week the user is viewing (defaults to this week)
+    val ledgerTransactions = remember(uiState.allTransactions) {
+        uiState.allTransactions.map {
+            LedgerTransaction(
+                id = it.id,
+                type = TransactionType.fromRaw(it.type),
+                amountMinor = it.amountMinor,
+                currencyCode = it.currencyCode,
+                categoryId = it.categoryId,
+                transactionDateMillis = it.transactionDateMillis,
+                note = it.note,
+                updatedAtMillis = it.updatedAtMillis
+            )
+        }
+    }
+    val selectedWeekBounds = remember(selectedWeekAnchorMillis) { FinanceCalculator.weekBounds(selectedWeekAnchorMillis) }
+    val selectedWeekExpenseMinor = remember(ledgerTransactions, selectedWeekBounds) {
+        ledgerTransactions.filter {
+            it.type == TransactionType.EXPENSE &&
+                it.transactionDateMillis in selectedWeekBounds.first until selectedWeekBounds.second
+        }.sumOf { it.amountMinor }
+    }
+    val weeklyBudgets = remember(weeklyBudgetsRaw, ledgerTransactions, selectedWeekBounds) {
+        weeklyBudgetsRaw.map { item ->
+            val comp = FinanceCalculator.calculateBudgetUsage(
+                budgetId = item.entity.id,
+                categoryId = item.rawCategoryId,
+                limitMinor = item.entity.amountMinor,
+                alertThresholdPercent = item.entity.alertThresholdPercent,
+                transactions = ledgerTransactions,
+                monthStartMillis = selectedWeekBounds.first,
+                monthEndMillisExclusive = selectedWeekBounds.second
+            )
+            item.copy(computation = comp)
+        }
+    }
+
+    val activeBudgets = if (activePeriod == BudgetPeriod.WEEKLY) weeklyBudgets else monthlyBudgets
+    val overallBudget = activeBudgets.firstOrNull { it.rawCategoryId == null }
+    val categoryBudgets = activeBudgets.filter { it.rawCategoryId != null }
+
+    val otherOverallBudget = if (activePeriod == BudgetPeriod.WEEKLY) {
+        monthlyBudgets.firstOrNull { it.rawCategoryId == null }
+    } else {
+        weeklyBudgets.firstOrNull { it.rawCategoryId == null }
+    }
+
     val totalLimitMinor = overallBudget?.entity?.amountMinor
         ?: categoryBudgets.sumOf { it.entity.amountMinor }
     val totalUsedMinor = overallBudget?.computation?.usedMinor
-        ?: uiState.monthlyTotals.expenseMinor
+        ?: if (activePeriod == BudgetPeriod.WEEKLY) selectedWeekExpenseMinor else uiState.monthlyTotals.expenseMinor
     val totalLeftMinor = (totalLimitMinor - totalUsedMinor).coerceAtLeast(0L)
+    val isHeroOver = totalLimitMinor > 0L && totalUsedMinor > totalLimitMinor
     val heroProgress = if (totalLimitMinor > 0L) {
         (totalUsedMinor.toFloat() / totalLimitMinor.toFloat()).coerceIn(0f, 1f)
     } else 0f
+
+    val daysInMonth = remember(uiState.selectedYear, uiState.selectedMonthZeroBased) {
+        Calendar.getInstance().apply {
+            set(Calendar.YEAR, uiState.selectedYear)
+            set(Calendar.MONTH, uiState.selectedMonthZeroBased)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }.getActualMaximum(Calendar.DAY_OF_MONTH)
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -122,7 +199,7 @@ fun BudgetsScreen(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Bold title + month subtitle with compact arrows
+            // Bold title + period subtitle with prev/next arrows
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -137,24 +214,94 @@ fun BudgetsScreen(
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = formatMonthYear(uiState.selectedYear, uiState.selectedMonthZeroBased, language),
+                            text = if (activePeriod == BudgetPeriod.WEEKLY) {
+                                formatBudgetWeekRange(selectedWeekBounds.first, selectedWeekBounds.second - 1L, language)
+                            } else {
+                                formatMonthYear(uiState.selectedYear, uiState.selectedMonthZeroBased, language)
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onPrevMonth) {
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous month")
+                        IconButton(
+                            onClick = {
+                                if (activePeriod == BudgetPeriod.WEEKLY) {
+                                    selectedWeekAnchorMillis = shiftBudgetWeek(selectedWeekAnchorMillis, -1)
+                                } else {
+                                    onPrevMonth()
+                                }
+                            },
+                            modifier = Modifier.testTag("budget_prev_period_btn")
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous period")
                         }
-                        IconButton(onClick = onNextMonth) {
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next month")
+                        IconButton(
+                            onClick = {
+                                if (activePeriod == BudgetPeriod.WEEKLY) {
+                                    selectedWeekAnchorMillis = shiftBudgetWeek(selectedWeekAnchorMillis, 1)
+                                } else {
+                                    onNextMonth()
+                                }
+                            },
+                            modifier = Modifier.testTag("budget_next_period_btn")
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next period")
                         }
                     }
                 }
             }
 
-            // Deep emerald hero Monthly limit card matching Budgets_27076ca2.png
-            if (uiState.budgets.isNotEmpty()) {
+            // Segmented toggle: Weekly | Monthly
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            BudgetPeriod.WEEKLY to strings.granularityWeekly,
+                            BudgetPeriod.MONTHLY to strings.granularityMonthly
+                        ).forEach { (period, label) ->
+                            val selected = activePeriod == period
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primary
+                                        else Color.Transparent
+                                    )
+                                    .clickable { activePeriod = period }
+                                    .testTag("budget_period_${period.name.lowercase()}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Deep emerald hero limit card (Daily or Monthly)
+            if (activeBudgets.isNotEmpty()) {
                 item {
                     Surface(
                         modifier = Modifier
@@ -171,11 +318,47 @@ fun BudgetsScreen(
                                 .fillMaxWidth()
                                 .padding(22.dp)
                         ) {
-                            Text(
-                                text = if (isBn) "মাসিক সীমা" else "Monthly limit",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = SoftMint.copy(alpha = 0.85f)
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (activePeriod == BudgetPeriod.WEEKLY) {
+                                        if (isBn) "সাপ্তাহিক সীমা" else "Weekly limit"
+                                    } else {
+                                        if (isBn) "মাসিক সীমা" else "Monthly limit"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = SoftMint.copy(alpha = 0.85f)
+                                )
+                                if (otherOverallBudget != null) {
+                                    Surface(
+                                        onClick = {
+                                            activePeriod = if (activePeriod == BudgetPeriod.WEEKLY) {
+                                                BudgetPeriod.MONTHLY
+                                            } else {
+                                                BudgetPeriod.WEEKLY
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = PureWhite.copy(alpha = 0.14f)
+                                    ) {
+                                        val hint = if (activePeriod == BudgetPeriod.WEEKLY) {
+                                            "${strings.granularityMonthly}: ${formatMoneyMinor(otherOverallBudget.entity.amountMinor, currencyMode)}"
+                                        } else {
+                                            "${strings.granularityWeekly}: ${formatMoneyMinor(otherOverallBudget.entity.amountMinor, currencyMode)}"
+                                        }
+                                        Text(
+                                            text = hint,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = ChampagneGold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = formatMoneyMinor(totalLimitMinor, currencyMode),
@@ -191,7 +374,7 @@ fun BudgetsScreen(
                                     .fillMaxWidth()
                                     .height(7.dp)
                                     .clip(RoundedCornerShape(999.dp)),
-                                color = PureWhite,
+                                color = if (isHeroOver) semantic.expenseText else PureWhite,
                                 trackColor = PureWhite.copy(alpha = 0.2f)
                             )
                             Spacer(modifier = Modifier.height(12.dp))
@@ -205,9 +388,13 @@ fun BudgetsScreen(
                                     color = SoftMint.copy(alpha = 0.82f)
                                 )
                                 Text(
-                                    text = "${strings.remainingLabel} ${formatMoneyMinor(totalLeftMinor, currencyMode)}",
+                                    text = if (isHeroOver) {
+                                        "${strings.overBudgetLabel} ${formatMoneyMinor(totalUsedMinor - totalLimitMinor, currencyMode)}"
+                                    } else {
+                                        "${strings.remainingLabel} ${formatMoneyMinor(totalLeftMinor, currencyMode)}"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = SoftMint.copy(alpha = 0.92f),
+                                    color = if (isHeroOver) ChampagneGold else SoftMint.copy(alpha = 0.92f),
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -216,13 +403,38 @@ fun BudgetsScreen(
                 }
             }
 
-            if (uiState.budgets.isEmpty()) {
+            if (activeBudgets.isEmpty()) {
                 item {
+                    val monthlyOverall = monthlyBudgets.firstOrNull { it.rawCategoryId == null }
+                    val paceTip = if (activePeriod == BudgetPeriod.WEEKLY && monthlyOverall != null) {
+                        val weeklyPaceMinor = (monthlyOverall.entity.amountMinor * 7L) / daysInMonth.coerceAtLeast(1)
+                        val paceStr = formatMoneyMinor(weeklyPaceMinor, currencyMode)
+                        if (isBn) {
+                            "আপনার মাসিক বাজেট অনুযায়ী প্রস্তাবিত সাপ্তাহিক সীমা প্রায় $paceStr/সপ্তাহ।"
+                        } else {
+                            "Suggested from your monthly budget: about $paceStr/week."
+                        }
+                    } else {
+                        if (activePeriod == BudgetPeriod.WEEKLY) {
+                            if (isBn) "প্রতি সপ্তাহের খরচের একটি সীমা নির্ধারণ করুন, যেমন খাবার বা যাতায়াত।"
+                            else "Set a weekly spending cap overall or for categories like Food and Transport."
+                        } else {
+                            strings.noBudgetsTip
+                        }
+                    }
                     EmptyStateCard(
                         icon = Icons.Rounded.PieChart,
-                        title = strings.noBudgetsYet,
-                        tip = strings.noBudgetsTip,
-                        actionLabel = strings.addBudget,
+                        title = if (activePeriod == BudgetPeriod.WEEKLY) {
+                            if (isBn) "কোনো সাপ্তাহিক বাজেট নেই" else "No weekly budgets set"
+                        } else {
+                            strings.noBudgetsYet
+                        },
+                        tip = paceTip,
+                        actionLabel = if (activePeriod == BudgetPeriod.WEEKLY) {
+                            if (isBn) "সাপ্তাহিক বাজেট যোগ করুন" else "Add weekly budget"
+                        } else {
+                            if (isBn) "মাসিক বাজেট যোগ করুন" else "Add monthly budget"
+                        },
                         onActionClick = {
                             editingBudget = null
                             showEditor = true
@@ -231,77 +443,79 @@ fun BudgetsScreen(
                     )
                 }
             } else {
-                item {
-                    Text(
-                        text = if (isBn) "ক্যাটাগরি অনুযায়ী" else "By category",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-
-                items(categoryBudgets, key = { it.entity.id }) { item ->
-                    val label = resolveCategoryLabel(item.category, strings)
-                    val barColor = when {
-                        item.computation.isOverBudget -> semantic.expenseText
-                        item.computation.isWarning -> ChampagneGold
-                        else -> MaterialTheme.colorScheme.primary
+                if (categoryBudgets.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = if (isBn) "ক্যাটাগরি অনুযায়ী" else "By category",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
                     }
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .clickable {
-                                editingBudget = item
-                                showEditor = true
-                            },
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(
+
+                    items(categoryBudgets, key = { it.entity.id }) { item ->
+                        val label = resolveCategoryLabel(item.category, strings)
+                        val barColor = when {
+                            item.computation.isOverBudget -> semantic.expenseText
+                            item.computation.isWarning -> ChampagneGold
+                            else -> MaterialTheme.colorScheme.primary
+                        }
+                        Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 16.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable {
+                                    editingBudget = item
+                                    showEditor = true
+                                },
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    CategoryIconBadge(
-                                        category = item.category,
-                                        sizeDp = 30,
-                                        iconSizeDp = 16
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                Text(
-                                    text = "${formatMoneyMinor(item.computation.usedMinor, currencyMode)} of ${formatMoneyMinor(item.entity.amountMinor, currencyMode)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (item.computation.isOverBudget) semantic.expenseText else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            LinearProgressIndicator(
-                                progress = { item.computation.progressFraction },
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(7.dp)
-                                    .clip(RoundedCornerShape(999.dp)),
-                                color = barColor,
-                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                            )
+                                    .padding(horizontal = 18.dp, vertical = 16.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        CategoryIconBadge(
+                                            category = item.category,
+                                            sizeDp = 30,
+                                            iconSizeDp = 16
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Text(
+                                        text = "${formatMoneyMinor(item.computation.usedMinor, currencyMode)} of ${formatMoneyMinor(item.entity.amountMinor, currencyMode)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (item.computation.isOverBudget) semantic.expenseText else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                LinearProgressIndicator(
+                                    progress = { item.computation.progressFraction },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(7.dp)
+                                        .clip(RoundedCornerShape(999.dp)),
+                                    color = barColor,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                )
+                            }
                         }
                     }
                 }
@@ -326,7 +540,11 @@ fun BudgetsScreen(
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (isBn) "ক্যাটাগরি বাজেট যোগ করুন" else "Add a category budget",
+                            text = if (activePeriod == BudgetPeriod.WEEKLY) {
+                                if (isBn) "সাপ্তাহিক বাজেট যোগ করুন" else "Add a weekly budget"
+                            } else {
+                                if (isBn) "ক্যাটাগরি বাজেট যোগ করুন" else "Add a category budget"
+                            },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -352,8 +570,11 @@ fun BudgetsScreen(
         val expenseCategories = remember(uiState.categories) {
             uiState.categories.filter { it.type == TransactionType.EXPENSE.name && !it.isArchived }
         }
+        var editorPeriod by remember(editingBudget, activePeriod) {
+            mutableStateOf(editingBudget?.period ?: activePeriod)
+        }
         var selectedCategoryId by remember(editingBudget) {
-            mutableStateOf(editingBudget?.entity?.categoryId)
+            mutableStateOf(editingBudget?.rawCategoryId)
         }
         var amountInput by remember(editingBudget) {
             mutableStateOf(
@@ -386,6 +607,54 @@ fun BudgetsScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(14.dp))
+
+                // Weekly / Monthly period selector inside editor
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            BudgetPeriod.WEEKLY to strings.granularityWeekly,
+                            BudgetPeriod.MONTHLY to strings.granularityMonthly
+                        ).forEach { (period, label) ->
+                            val selected = editorPeriod == period
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primary
+                                        else Color.Transparent
+                                    )
+                                    .clickable { editorPeriod = period }
+                                    .testTag("budget_editor_period_${period.name.lowercase()}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
                 Text(
                     text = strings.categoryLabel,
                     style = MaterialTheme.typography.labelLarge,
@@ -399,7 +668,15 @@ fun BudgetsScreen(
                     FilterChip(
                         selected = selectedCategoryId == null,
                         onClick = { selectedCategoryId = null },
-                        label = { Text(strings.overallMonthlyBudget) }
+                        label = {
+                            Text(
+                                if (editorPeriod == BudgetPeriod.WEEKLY) {
+                                    if (isBn) "মোট সাপ্তাহিক বাজেট" else "Overall Weekly"
+                                } else {
+                                    strings.overallMonthlyBudget
+                                }
+                            )
+                        }
                     )
                     expenseCategories.forEach { cat ->
                         FilterChip(
@@ -416,7 +693,15 @@ fun BudgetsScreen(
                         amountInput = it
                         errorText = null
                     },
-                    label = { Text(strings.budgetLimitLabel) },
+                    label = {
+                        Text(
+                            if (editorPeriod == BudgetPeriod.WEEKLY) {
+                                if (isBn) "সাপ্তাহিক সীমা" else "Weekly limit"
+                            } else {
+                                strings.budgetLimitLabel
+                            }
+                        )
+                    },
                     prefix = { Text("৳ ") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
@@ -445,7 +730,14 @@ fun BudgetsScreen(
                         if (minor == null) {
                             errorText = strings.validationAmountError
                         } else {
-                            onSaveBudget(editingBudget?.entity?.id, selectedCategoryId, minor, threshold)
+                            onSaveBudget(
+                                editingBudget?.entity?.id,
+                                selectedCategoryId,
+                                minor,
+                                threshold,
+                                editorPeriod
+                            )
+                            activePeriod = editorPeriod
                             showEditor = false
                         }
                     },
@@ -479,7 +771,7 @@ fun BudgetsScreen(
         AlertDialog(
             onDismissRequest = { confirmDeleteId = null },
             title = { Text(strings.confirmDeleteTitle) },
-            text = { Text(strings.delete) },
+            text = { Text(strings.confirmDeleteBudgetMsg) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -493,4 +785,22 @@ fun BudgetsScreen(
             }
         )
     }
+}
+
+private fun shiftBudgetWeek(weekAnchorMillis: Long, deltaWeeks: Int): Long =
+    Calendar.getInstance().apply {
+        timeInMillis = weekAnchorMillis
+        add(Calendar.DAY_OF_YEAR, deltaWeeks * 7)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+private fun formatBudgetWeekRange(startMillis: Long, endInclusiveMillis: Long, language: ArthoLanguage): String {
+    val sCal = Calendar.getInstance().apply { timeInMillis = startMillis }
+    val eCal = Calendar.getInstance().apply { timeInMillis = endInclusiveMillis }
+    val sText = "${formatShortMonth(sCal.get(Calendar.MONTH), language)} ${sCal.get(Calendar.DAY_OF_MONTH)}"
+    val eText = "${formatShortMonth(eCal.get(Calendar.MONTH), language)} ${eCal.get(Calendar.DAY_OF_MONTH)}"
+    return "$sText – $eText"
 }

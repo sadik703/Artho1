@@ -64,6 +64,7 @@ import com.example.domain.model.ArthoLanguage
 import com.example.domain.model.CurrencyDisplayMode
 import com.example.domain.model.TransactionType
 import com.example.presentation.ArthoUiState
+import com.example.presentation.components.CashFlowGraphCard
 import com.example.presentation.components.CircleIconButton
 import com.example.presentation.components.EmptyStateCard
 import com.example.presentation.components.HairlineDivider
@@ -203,6 +204,17 @@ fun InsightsScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+            }
+
+            // Interactive Daily / Weekly / Monthly signed cash flow graph (can go negative!)
+            item {
+                CashFlowGraphCard(
+                    allTransactions = uiState.allTransactions,
+                    selectedYear = uiState.selectedYear,
+                    selectedMonthZeroBased = uiState.selectedMonthZeroBased,
+                    currencyMode = currencyMode,
+                    language = language
+                )
             }
 
             // Spending by category interactive circular donut chart card

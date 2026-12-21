@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -50,6 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.formatMoneyMinor
@@ -80,6 +83,7 @@ fun HomeScreen(
     onTransactionClick: (TransactionEntity) -> Unit,
     onViewAllTransactions: () -> Unit,
     onViewBudgets: () -> Unit,
+    onViewInsights: () -> Unit = {},
     onAuthSuccess: () -> Unit = {},
     onAuthError: (String) -> Unit = {},
     modifier: Modifier = Modifier
@@ -159,13 +163,29 @@ fun HomeScreen(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
                                 text = avatarInitial,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
+                            if (!uiState.signedInPhotoUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(uiState.signedInPhotoUrl)
+                                        .crossfade(true)
+                                        .build(),
+                                    contentDescription = strings.settingsButtonDesc,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CircleShape)
+                                )
+                            }
                         }
                     }
                 }
@@ -255,11 +275,42 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .padding(22.dp)
                     ) {
-                        Text(
-                            text = strings.netCashFlow,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SoftMint.copy(alpha = 0.85f)
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = strings.netCashFlow,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SoftMint.copy(alpha = 0.85f)
+                            )
+                            Surface(
+                                onClick = onViewInsights,
+                                shape = RoundedCornerShape(999.dp),
+                                color = PureWhite.copy(alpha = 0.14f),
+                                modifier = Modifier.testTag("home_open_graph_btn")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ShowChart,
+                                        contentDescription = strings.cashFlowTrendTitle,
+                                        tint = ChampagneGold,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = strings.viewGraphCta,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = PureWhite
+                                    )
+                                }
+                            }
+                        }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = formatMoneyMinor(netFlow, currencyMode, explicitPlusMinus = netFlow < 0),
@@ -482,10 +533,20 @@ fun HomeScreen(
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 uiState.budgets.take(3).forEach { budget ->
-                                    val title = if (budget.category == null) {
-                                        strings.overallMonthlyBudget
+                                    val isWeekly = budget.period == com.example.domain.BudgetPeriod.WEEKLY
+                                    val periodTag = if (isWeekly) {
+                                        if (language == com.example.domain.model.ArthoLanguage.BN) "সাপ্তাহিক" else "Weekly"
                                     } else {
-                                        resolveCategoryLabel(budget.category, strings)
+                                        if (language == com.example.domain.model.ArthoLanguage.BN) "মাসিক" else "Monthly"
+                                    }
+                                    val title = if (budget.category == null) {
+                                        if (isWeekly) {
+                                            if (language == com.example.domain.model.ArthoLanguage.BN) "মোট সাপ্তাহিক বাজেট" else "Overall Weekly Budget"
+                                        } else {
+                                            strings.overallMonthlyBudget
+                                        }
+                                    } else {
+                                        "${resolveCategoryLabel(budget.category, strings)} · $periodTag"
                                     }
                                     val barColor = when {
                                         budget.computation.isOverBudget -> semantic.expenseText

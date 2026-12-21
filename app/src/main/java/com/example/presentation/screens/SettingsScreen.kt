@@ -75,6 +75,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.syncStateLabel
@@ -212,6 +214,19 @@ fun SettingsScreen(
                                             fontWeight = FontWeight.ExtraBold,
                                             color = PureWhite
                                         )
+                                        if (!uiState.signedInPhotoUrl.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = ImageRequest.Builder(context)
+                                                    .data(uiState.signedInPhotoUrl)
+                                                    .crossfade(true)
+                                                    .build(),
+                                                contentDescription = displayName,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .clip(CircleShape)
+                                            )
+                                        }
                                     }
                                 } else {
                                     Image(

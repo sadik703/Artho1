@@ -36,7 +36,9 @@ import java.util.Calendar
 data class BudgetUiItem(
     val entity: BudgetEntity,
     val category: CategoryEntity?,
-    val computation: BudgetComputation
+    val computation: BudgetComputation,
+    val period: com.example.domain.BudgetPeriod = com.example.domain.BudgetPeriod.MONTHLY,
+    val rawCategoryId: String? = entity.categoryId
 )
 
 data class GoalUiItem(
@@ -72,6 +74,7 @@ data class ArthoUiState(
     val signedInUid: String? = null,
     val signedInEmail: String? = null,
     val signedInDisplayName: String? = null,
+    val signedInPhotoUrl: String? = null,
     val isSyncing: Boolean = false,
     val lastSyncError: String? = null
 )
@@ -82,6 +85,7 @@ private data class MonthAndAuthState(
     val uid: String?,
     val email: String?,
     val displayName: String?,
+    val photoUrl: String? = null,
     val isSyncing: Boolean,
     val lastSyncError: String?
 )
@@ -98,6 +102,7 @@ class ArthoViewModel(
     private val authUidFlow = MutableStateFlow<String?>(null)
     private val authEmailFlow = MutableStateFlow<String?>(null)
     private val authDisplayNameFlow = MutableStateFlow<String?>(null)
+    private val authPhotoUrlFlow = MutableStateFlow<String?>(null)
     private val isSyncingFlow = MutableStateFlow(false)
     private val syncErrorFlow = MutableStateFlow<String?>(null)
 
@@ -126,6 +131,8 @@ class ArthoViewModel(
             isSyncing = false,
             lastSyncError = null
         )
+    }.combine(authPhotoUrlFlow) { base, photo ->
+        base.copy(photoUrl = photo)
     }.combine(isSyncingFlow) { base, syncing ->
         base.copy(isSyncing = syncing)
     }.combine(syncErrorFlow) { base, err ->
@@ -180,23 +187,37 @@ class ArthoViewModel(
         val totals = FinanceCalculator.calculateTotals(ledgerTxs, monthStart, monthEnd)
         val catMap = bundle.categories.associateBy { it.id }
 
+        val currentWeekBounds = FinanceCalculator.weekBounds(System.currentTimeMillis())
         val budgetItems = bundle.budgets
             .filter { it.yearMonth == yearMonthKey }
-            .sortedWith(compareBy<BudgetEntity> { it.categoryId != null }.thenBy { it.createdAtMillis })
+            .sortedWith(
+                compareBy<BudgetEntity> { FinanceCalculator.decodeBudgetPeriod(it.categoryId) == com.example.domain.BudgetPeriod.MONTHLY }
+                    .thenBy { FinanceCalculator.decodeBudgetCategoryId(it.categoryId) != null }
+                    .thenBy { it.createdAtMillis }
+            )
             .map { b ->
+                val period = FinanceCalculator.decodeBudgetPeriod(b.categoryId)
+                val rawCatId = FinanceCalculator.decodeBudgetCategoryId(b.categoryId)
+                val (rangeStart, rangeEnd) = if (period == com.example.domain.BudgetPeriod.WEEKLY) {
+                    currentWeekBounds
+                } else {
+                    monthStart to monthEnd
+                }
                 val comp = FinanceCalculator.calculateBudgetUsage(
                     budgetId = b.id,
-                    categoryId = b.categoryId,
+                    categoryId = rawCatId,
                     limitMinor = b.amountMinor,
                     alertThresholdPercent = b.alertThresholdPercent,
                     transactions = ledgerTxs,
-                    monthStartMillis = monthStart,
-                    monthEndMillisExclusive = monthEnd
+                    monthStartMillis = rangeStart,
+                    monthEndMillisExclusive = rangeEnd
                 )
                 BudgetUiItem(
                     entity = b,
-                    category = b.categoryId?.let { catMap[it] },
-                    computation = comp
+                    category = rawCatId?.let { catMap[it] },
+                    computation = comp,
+                    period = period,
+                    rawCategoryId = rawCatId
                 )
             }
 
@@ -274,6 +295,7 @@ class ArthoViewModel(
             signedInUid = meta.uid,
             signedInEmail = meta.email,
             signedInDisplayName = meta.displayName,
+            signedInPhotoUrl = meta.photoUrl,
             isSyncing = meta.isSyncing,
             lastSyncError = meta.lastSyncError
         )
@@ -353,6 +375,7 @@ class ArthoViewModel(
         authUidFlow.value = user?.uid
         authEmailFlow.value = user?.email
         authDisplayNameFlow.value = user?.displayName
+        authPhotoUrlFlow.value = user?.photoUrl?.toString()
         syncErrorFlow.value = null
         if (user != null && user.uid != previousUid) {
             syncNow()
@@ -392,16 +415,18 @@ class ArthoViewModel(
         existingId: String?,
         categoryId: String?,
         amountMinor: Long,
-        alertThresholdPercent: Int
+        alertThresholdPercent: Int,
+        period: com.example.domain.BudgetPeriod = com.example.domain.BudgetPeriod.MONTHLY
     ) {
         viewModelScope.launch {
             val yearMonth = FinanceCalculator.toYearMonthKey(
                 selectedYearFlow.value,
                 selectedMonthFlow.value
             )
+            val encodedCategoryId = FinanceCalculator.encodeBudgetCategoryId(categoryId, period)
             val res = repository.saveBudget(
                 existingId = existingId,
-                categoryId = categoryId,
+                categoryId = encodedCategoryId,
                 amountMinor = amountMinor,
                 yearMonth = yearMonth,
                 alertThresholdPercent = alertThresholdPercent

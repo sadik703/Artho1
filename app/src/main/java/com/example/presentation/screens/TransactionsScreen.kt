@@ -1,5 +1,6 @@
 package com.example.presentation.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -39,25 +40,32 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.formatDateHeader
 import com.example.core.localization.formatFullDate
 import com.example.core.localization.formatMoneyMinor
 import com.example.core.localization.formatMonthYear
+import com.example.core.localization.formatShortMonth
 import com.example.core.localization.resolveCategoryLabel
 import com.example.data.local.TransactionEntity
+import com.example.domain.CashFlowGranularity
+import com.example.domain.model.ArthoLanguage
 import com.example.domain.model.TransactionType
 import com.example.presentation.ArthoUiState
 import com.example.presentation.components.EmptyStateCard
@@ -82,21 +90,33 @@ fun TransactionsScreen(
     val semantic = LocalArthoColors.current
     val language = uiState.preferences.language
     val currencyMode = uiState.preferences.currencyDisplayMode
+    val isBn = language == ArthoLanguage.BN
 
+    var viewMode by remember { mutableStateOf(CashFlowGranularity.MONTHLY) }
+    var anchorDayMillis by remember { mutableLongStateOf(startOfLocalDay(System.currentTimeMillis())) }
     var searchQuery by remember { mutableStateOf("") }
     var typeFilter by remember { mutableStateOf<TransactionType?>(null) }
     var selectedCategoryId by remember(initialCategoryFilterId) {
         mutableStateOf(initialCategoryFilterId)
     }
-    var selectedDateMillis by remember { mutableStateOf<Long?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    val baseTransactions = remember(uiState.allTransactions, uiState.monthTransactions, selectedDateMillis) {
-        val targetDay = selectedDateMillis
-        if (targetDay == null) {
-            uiState.monthTransactions
-        } else {
-            uiState.allTransactions.filter { isSameLocalDay(it.transactionDateMillis, targetDay) }
+    val weekBounds = remember(anchorDayMillis) { rollingWeekBoundsEndingAt(anchorDayMillis) }
+    val baseTransactions = remember(
+        uiState.allTransactions,
+        uiState.monthTransactions,
+        viewMode,
+        anchorDayMillis,
+        weekBounds
+    ) {
+        when (viewMode) {
+            CashFlowGranularity.DAILY -> uiState.allTransactions.filter {
+                isSameLocalDay(it.transactionDateMillis, anchorDayMillis)
+            }
+            CashFlowGranularity.WEEKLY -> uiState.allTransactions.filter {
+                it.transactionDateMillis in weekBounds.first until weekBounds.second
+            }
+            CashFlowGranularity.MONTHLY -> uiState.monthTransactions
         }
     }
 
@@ -122,19 +142,42 @@ fun TransactionsScreen(
         }
     }
 
-    val dailyIncomeMinor = remember(filtered, selectedDateMillis) {
-        if (selectedDateMillis == null) 0L
-        else filtered.filter { it.type == TransactionType.INCOME.name }.sumOf { it.amountMinor }
+    val periodIncomeMinor = remember(filtered) {
+        filtered.filter { it.type == TransactionType.INCOME.name }.sumOf { it.amountMinor }
     }
-    val dailyExpenseMinor = remember(filtered, selectedDateMillis) {
-        if (selectedDateMillis == null) 0L
-        else filtered.filter { it.type == TransactionType.EXPENSE.name }.sumOf { it.amountMinor }
+    val periodExpenseMinor = remember(filtered) {
+        filtered.filter { it.type == TransactionType.EXPENSE.name }.sumOf { it.amountMinor }
+    }
+    val periodNetMinor = periodIncomeMinor - periodExpenseMinor
+
+    val periodLabel = remember(
+        viewMode,
+        anchorDayMillis,
+        weekBounds,
+        uiState.selectedYear,
+        uiState.selectedMonthZeroBased,
+        language,
+        strings
+    ) {
+        when (viewMode) {
+            CashFlowGranularity.DAILY -> formatDateHeader(anchorDayMillis, strings, language)
+            CashFlowGranularity.WEEKLY -> formatWeekRange(weekBounds.first, weekBounds.second - 1L, language)
+            CashFlowGranularity.MONTHLY -> formatMonthYear(
+                uiState.selectedYear,
+                uiState.selectedMonthZeroBased,
+                language
+            )
+        }
     }
 
     val groupedByDate = remember(filtered, language, strings) {
         filtered.groupBy { tx ->
             formatDateHeader(tx.transactionDateMillis, strings, language)
         }
+    }
+
+    val isTodaySelected = remember(anchorDayMillis) {
+        isSameLocalDay(anchorDayMillis, System.currentTimeMillis())
     }
 
     Box(
@@ -148,7 +191,7 @@ fun TransactionsScreen(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Bold title + compact month switcher
+            // Header: bold title + optional Jump to Today button when browsing past/future day or week
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -161,43 +204,83 @@ fun TransactionsScreen(
                         color = MaterialTheme.colorScheme.onBackground,
                         fontWeight = FontWeight.ExtraBold
                     )
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = {
-                                    selectedDateMillis = null
-                                    onPrevMonth()
-                                },
-                                modifier = Modifier.testTag("tx_prev_month_btn")
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                    contentDescription = "Previous month",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                    if (viewMode != CashFlowGranularity.MONTHLY && !isTodaySelected) {
+                        Surface(
+                            onClick = { anchorDayMillis = startOfLocalDay(System.currentTimeMillis()) },
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.testTag("tx_jump_today_btn")
+                        ) {
                             Text(
-                                text = formatMonthYear(uiState.selectedYear, uiState.selectedMonthZeroBased, language),
+                                text = strings.today,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                             )
-                            IconButton(
-                                onClick = {
-                                    selectedDateMillis = null
-                                    onNextMonth()
-                                },
-                                modifier = Modifier.testTag("tx_next_month_btn")
+                        }
+                    }
+                }
+            }
+
+            // Segmented timeframe toggle: Daily | Weekly | Monthly
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        val options = listOf(
+                            CashFlowGranularity.DAILY to strings.granularityDaily,
+                            CashFlowGranularity.WEEKLY to strings.granularityWeekly,
+                            CashFlowGranularity.MONTHLY to strings.granularityMonthly
+                        )
+                        options.forEach { (mode, label) ->
+                            val selected = viewMode == mode
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primary
+                                        else Color.Transparent
+                                    )
+                                    .clickable {
+                                        viewMode = mode
+                                        if (mode != CashFlowGranularity.MONTHLY) {
+                                            // Anchor to today when inside current month, else end of selected month
+                                            val nowCal = Calendar.getInstance()
+                                            val isCurrentMonth =
+                                                nowCal.get(Calendar.YEAR) == uiState.selectedYear &&
+                                                    nowCal.get(Calendar.MONTH) == uiState.selectedMonthZeroBased
+                                            anchorDayMillis = if (isCurrentMonth) {
+                                                startOfLocalDay(nowCal.timeInMillis)
+                                            } else {
+                                                endDayOfMonth(uiState.selectedYear, uiState.selectedMonthZeroBased)
+                                            }
+                                        }
+                                    }
+                                    .testTag("tx_mode_${mode.name.lowercase()}"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = "Next month",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -205,7 +288,190 @@ fun TransactionsScreen(
                 }
             }
 
-            // Pure white pill search bar matching Transactions_3307a241.png
+            // Adaptive Period Navigator pill (< Today > | < Dec 15 – Dec 21 > | < Dec 2026 >)
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        IconButton(
+                            onClick = {
+                                when (viewMode) {
+                                    CashFlowGranularity.DAILY -> anchorDayMillis = shiftDays(anchorDayMillis, -1)
+                                    CashFlowGranularity.WEEKLY -> anchorDayMillis = shiftDays(anchorDayMillis, -7)
+                                    CashFlowGranularity.MONTHLY -> onPrevMonth()
+                                }
+                            },
+                            modifier = Modifier.testTag("tx_prev_month_btn")
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = "Previous period",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { showDatePicker = true }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = periodLabel,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = {
+                                when (viewMode) {
+                                    CashFlowGranularity.DAILY -> anchorDayMillis = shiftDays(anchorDayMillis, 1)
+                                    CashFlowGranularity.WEEKLY -> anchorDayMillis = shiftDays(anchorDayMillis, 7)
+                                    CashFlowGranularity.MONTHLY -> onNextMonth()
+                                }
+                            },
+                            modifier = Modifier.testTag("tx_next_month_btn")
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = "Next period",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Always-visible summary card for the active Daily, Weekly, or Monthly view
+            item(key = "period_summary_card") {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tx_daily_summary_card"),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = when (viewMode) {
+                                    CashFlowGranularity.DAILY -> formatFullDate(anchorDayMillis, language)
+                                    CashFlowGranularity.WEEKLY -> formatWeekRange(weekBounds.first, weekBounds.second - 1L, language)
+                                    CashFlowGranularity.MONTHLY -> formatMonthYear(
+                                        uiState.selectedYear,
+                                        uiState.selectedMonthZeroBased,
+                                        language
+                                    )
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = if (isBn) "${filtered.size}টি লেনদেন" else "${filtered.size} ${strings.transactionsCountLabel}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.incomeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = formatMoneyMinor(periodIncomeMinor, currencyMode, signedType = TransactionType.INCOME),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = strings.expenseLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = formatMoneyMinor(periodExpenseMinor, currencyMode, signedType = TransactionType.EXPENSE),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                Text(
+                                    text = if (isBn) "নিট" else "Net",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = formatMoneyMinor(
+                                        periodNetMinor,
+                                        currencyMode,
+                                        explicitPlusMinus = periodNetMinor != 0L
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (periodNetMinor >= 0L) semantic.incomeText else semantic.expenseText,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Soft linen pill search bar
             item {
                 OutlinedTextField(
                     value = searchQuery,
@@ -237,7 +503,7 @@ fun TransactionsScreen(
                 )
             }
 
-            // Single clean horizontal pill filter bar (All, Expenses, Income, Pick date, Categories)
+            // Horizontal pill filter bar (All, Expense, Income, Pick date, Categories)
             item {
                 val chipColors = FilterChipDefaults.filterChipColors(
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -254,11 +520,10 @@ fun TransactionsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
-                        selected = typeFilter == null && selectedCategoryId == null && selectedDateMillis == null,
+                        selected = typeFilter == null && selectedCategoryId == null,
                         onClick = {
                             typeFilter = null
                             selectedCategoryId = null
-                            selectedDateMillis = null
                             onClearInitialCategoryFilter()
                         },
                         label = { Text(strings.filterAll) },
@@ -290,7 +555,7 @@ fun TransactionsScreen(
                         modifier = Modifier.testTag("tx_filter_income")
                     )
                     FilterChip(
-                        selected = selectedDateMillis != null,
+                        selected = false,
                         onClick = { showDatePicker = true },
                         leadingIcon = {
                             Icon(
@@ -299,13 +564,7 @@ fun TransactionsScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                         },
-                        label = {
-                            val activeDate = selectedDateMillis
-                            Text(
-                                if (activeDate != null) formatFullDate(activeDate, language)
-                                else strings.filterByDate
-                            )
-                        },
+                        label = { Text(strings.filterByDate) },
                         shape = RoundedCornerShape(999.dp),
                         border = null,
                         colors = chipColors,
@@ -326,130 +585,88 @@ fun TransactionsScreen(
                 }
             }
 
-            // Daily summary card when filtered to a specific date
-            val activeDateForSummary = selectedDateMillis
-            if (activeDateForSummary != null) {
-                item(key = "daily_summary_card") {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("tx_daily_summary_card"),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = formatFullDate(activeDateForSummary, language),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                TextButton(
-                                    onClick = { selectedDateMillis = null },
-                                    modifier = Modifier.testTag("tx_clear_date_btn")
-                                ) {
-                                    Text(strings.clearDateFilter)
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column {
-                                    Text(
-                                        text = strings.incomeLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = formatMoneyMinor(dailyIncomeMinor, currencyMode, signedType = TransactionType.INCOME),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        text = strings.expenseLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = formatMoneyMinor(dailyExpenseMinor, currencyMode, signedType = TransactionType.EXPENSE),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = strings.netCashFlow,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    val net = dailyIncomeMinor - dailyExpenseMinor
-                                    Text(
-                                        text = formatMoneyMinor(net, currencyMode, explicitPlusMinus = true),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = if (net >= 0) MaterialTheme.colorScheme.primary else semantic.expenseText,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             if (filtered.isEmpty()) {
                 item {
                     val emptyTitle = when {
-                        selectedDateMillis != null -> strings.noTransactionsOnDate
-                        uiState.monthTransactions.isEmpty() -> strings.noTransactionsYet
-                        else -> strings.noMatchingTransactions
+                        typeFilter != null || selectedCategoryId != null || searchQuery.isNotBlank() ->
+                            strings.noMatchingTransactions
+                        viewMode == CashFlowGranularity.DAILY -> strings.noTransactionsOnDate
+                        viewMode == CashFlowGranularity.WEEKLY ->
+                            if (isBn) "এই সপ্তাহে কোনো লেনদেন নেই" else "No transactions this week"
+                        else -> strings.noTransactionsYet
                     }
                     EmptyStateCard(
                         icon = Icons.Rounded.ReceiptLong,
                         title = emptyTitle,
                         tip = strings.noTransactionsTip,
-                        actionLabel = if (selectedDateMillis != null) {
-                            strings.clearDateFilter
-                        } else if (uiState.monthTransactions.isEmpty()) {
+                        actionLabel = if (baseTransactions.isEmpty()) {
                             strings.addFirstTransaction
-                        } else null,
-                        onActionClick = if (selectedDateMillis != null) {
-                            { selectedDateMillis = null }
-                        } else if (uiState.monthTransactions.isEmpty()) {
+                        } else {
+                            strings.filterAll
+                        },
+                        onActionClick = if (baseTransactions.isEmpty()) {
                             onQuickAdd
-                        } else null
+                        } else {
+                            {
+                                typeFilter = null
+                                selectedCategoryId = null
+                                searchQuery = ""
+                                onClearInitialCategoryFilter()
+                            }
+                        }
+                    )
+                }
+            } else if (viewMode == CashFlowGranularity.DAILY) {
+                items(filtered, key = { it.id }) { tx ->
+                    TransactionRowCard(
+                        transaction = tx,
+                        category = uiState.categoriesById[tx.categoryId],
+                        currencyMode = currencyMode,
+                        language = language,
+                        onClick = { onTransactionClick(tx) },
+                        showCategoryLetter = true,
+                        showTime = true
                     )
                 }
             } else {
                 groupedByDate.forEach { (dateHeader, list) ->
                     val headerDateMillis = list.firstOrNull()?.transactionDateMillis
+                    val dayIncome = list.filter { it.type == TransactionType.INCOME.name }.sumOf { it.amountMinor }
+                    val dayExpense = list.filter { it.type == TransactionType.EXPENSE.name }.sumOf { it.amountMinor }
+                    val dayNet = dayIncome - dayExpense
+
                     item(key = "header_$dateHeader") {
-                        Text(
-                            text = dateHeader,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(enabled = headerDateMillis != null && selectedDateMillis == null) {
-                                    headerDateMillis?.let { selectedDateMillis = it }
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(enabled = headerDateMillis != null) {
+                                    headerDateMillis?.let {
+                                        anchorDayMillis = startOfLocalDay(it)
+                                        viewMode = CashFlowGranularity.DAILY
+                                    }
                                 }
-                                .padding(top = 8.dp, bottom = 2.dp)
-                        )
+                                .padding(top = 8.dp, bottom = 2.dp, start = 2.dp, end = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = dateHeader,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = formatMoneyMinor(
+                                    amountMinor = dayNet,
+                                    currencyMode = currencyMode,
+                                    explicitPlusMinus = dayNet != 0L
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (dayNet >= 0L) semantic.incomeText else semantic.expenseText
+                            )
+                        }
                     }
                     items(list, key = { it.id }) { tx ->
                         TransactionRowCard(
@@ -468,8 +685,8 @@ fun TransactionsScreen(
     }
 
     if (showDatePicker) {
-        val initialUtcMillis = remember(selectedDateMillis) {
-            selectedDateMillis?.let { localMillisToUtcDate(it) }
+        val initialUtcMillis = remember(anchorDayMillis) {
+            localMillisToUtcDate(anchorDayMillis)
         }
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialUtcMillis)
         DatePickerDialog(
@@ -478,7 +695,10 @@ fun TransactionsScreen(
                 TextButton(
                     onClick = {
                         pickerState.selectedDateMillis?.let { utcMillis ->
-                            selectedDateMillis = utcDateToLocalDayStart(utcMillis)
+                            anchorDayMillis = utcDateToLocalDayStart(utcMillis)
+                            if (viewMode == CashFlowGranularity.MONTHLY) {
+                                viewMode = CashFlowGranularity.DAILY
+                            }
                         }
                         showDatePicker = false
                     },
@@ -492,6 +712,51 @@ fun TransactionsScreen(
             DatePicker(state = pickerState)
         }
     }
+}
+
+private fun startOfLocalDay(millis: Long): Long =
+    Calendar.getInstance().apply {
+        timeInMillis = millis
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+private fun endDayOfMonth(year: Int, monthZeroBased: Int): Long =
+    Calendar.getInstance().apply {
+        set(Calendar.YEAR, year)
+        set(Calendar.MONTH, monthZeroBased)
+        set(Calendar.DAY_OF_MONTH, 1)
+        set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+private fun shiftDays(dayStartMillis: Long, deltaDays: Int): Long =
+    Calendar.getInstance().apply {
+        timeInMillis = dayStartMillis
+        add(Calendar.DAY_OF_YEAR, deltaDays)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+private fun rollingWeekBoundsEndingAt(anchorDayStartMillis: Long): Pair<Long, Long> {
+    val endExclusive = shiftDays(anchorDayStartMillis, 1)
+    val startInclusive = shiftDays(anchorDayStartMillis, -6)
+    return startInclusive to endExclusive
+}
+
+private fun formatWeekRange(startMillis: Long, endInclusiveMillis: Long, language: ArthoLanguage): String {
+    val sCal = Calendar.getInstance().apply { timeInMillis = startMillis }
+    val eCal = Calendar.getInstance().apply { timeInMillis = endInclusiveMillis }
+    val sText = "${formatShortMonth(sCal.get(Calendar.MONTH), language)} ${sCal.get(Calendar.DAY_OF_MONTH)}"
+    val eText = "${formatShortMonth(eCal.get(Calendar.MONTH), language)} ${eCal.get(Calendar.DAY_OF_MONTH)}"
+    return "$sText – $eText"
 }
 
 private fun isSameLocalDay(millisA: Long, millisB: Long): Boolean {

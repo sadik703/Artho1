@@ -53,6 +53,27 @@ data class CategoryBreakdownItem(
     val transactionCount: Int
 )
 
+enum class CashFlowGranularity {
+    DAILY,
+    WEEKLY,
+    MONTHLY
+}
+
+data class CashFlowPoint(
+    val id: String,
+    val startMillis: Long,
+    val endMillisExclusive: Long,
+    val incomeMinor: Long,
+    val expenseMinor: Long,
+    val netMinor: Long,
+    val cumulativeNetMinor: Long
+)
+
+enum class BudgetPeriod {
+    WEEKLY,
+    MONTHLY
+}
+
 object FinanceCalculator {
 
     private val MAX_AMOUNT_MINOR = 100_000_000_000L // 1 billion BDT in poisha
@@ -225,6 +246,154 @@ object FinanceCalculator {
         val m = parts[1].toIntOrNull() ?: return null
         if (m !in 1..12) return null
         return y to (m - 1)
+    }
+
+    fun calculateCashFlowSeries(
+        transactions: List<LedgerTransaction>,
+        granularity: CashFlowGranularity,
+        anchorYear: Int,
+        anchorMonthZeroBased: Int,
+        nowMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): List<CashFlowPoint> {
+        val nowCal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
+        val isCurrentMonth = nowCal.get(Calendar.YEAR) == anchorYear &&
+            nowCal.get(Calendar.MONTH) == anchorMonthZeroBased
+
+        // Anchor to today when viewing the current month; otherwise end of the selected month
+        val anchorDayCal = Calendar.getInstance(timeZone).apply {
+            if (isCurrentMonth) {
+                timeInMillis = nowMillis
+            } else {
+                set(Calendar.YEAR, anchorYear)
+                set(Calendar.MONTH, anchorMonthZeroBased)
+                set(Calendar.DAY_OF_MONTH, 1)
+                set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
+            }
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        val buckets: List<Triple<String, Long, Long>> = when (granularity) {
+            CashFlowGranularity.DAILY -> {
+                val days = 14
+                (days - 1 downTo 0).map { offset ->
+                    val startCal = (anchorDayCal.clone() as Calendar).apply {
+                        add(Calendar.DAY_OF_YEAR, -offset)
+                    }
+                    val endCal = (startCal.clone() as Calendar).apply {
+                        add(Calendar.DAY_OF_YEAR, 1)
+                    }
+                    val key = String.format(
+                        Locale.US,
+                        "d_%04d-%02d-%02d",
+                        startCal.get(Calendar.YEAR),
+                        startCal.get(Calendar.MONTH) + 1,
+                        startCal.get(Calendar.DAY_OF_MONTH)
+                    )
+                    Triple(key, startCal.timeInMillis, endCal.timeInMillis)
+                }
+            }
+            CashFlowGranularity.WEEKLY -> {
+                val weeks = 8
+                // End of current week bucket is tomorrow relative to anchor day (rolling 7-day windows)
+                val anchorEndExclusive = (anchorDayCal.clone() as Calendar).apply {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
+                (weeks - 1 downTo 0).map { offset ->
+                    val endCal = (anchorEndExclusive.clone() as Calendar).apply {
+                        add(Calendar.DAY_OF_YEAR, -offset * 7)
+                    }
+                    val startCal = (endCal.clone() as Calendar).apply {
+                        add(Calendar.DAY_OF_YEAR, -7)
+                    }
+                    val key = String.format(
+                        Locale.US,
+                        "w_%04d-%02d-%02d",
+                        startCal.get(Calendar.YEAR),
+                        startCal.get(Calendar.MONTH) + 1,
+                        startCal.get(Calendar.DAY_OF_MONTH)
+                    )
+                    Triple(key, startCal.timeInMillis, endCal.timeInMillis)
+                }
+            }
+            CashFlowGranularity.MONTHLY -> {
+                val months = 6
+                (months - 1 downTo 0).map { offset ->
+                    val c = Calendar.getInstance(timeZone).apply {
+                        set(Calendar.YEAR, anchorYear)
+                        set(Calendar.MONTH, anchorMonthZeroBased)
+                        set(Calendar.DAY_OF_MONTH, 1)
+                        add(Calendar.MONTH, -offset)
+                    }
+                    val y = c.get(Calendar.YEAR)
+                    val m = c.get(Calendar.MONTH)
+                    val (s, e) = monthBounds(y, m, timeZone)
+                    Triple("m_${toYearMonthKey(y, m)}", s, e)
+                }
+            }
+        }
+
+        var runningCumulative = 0L
+        return buckets.map { (id, start, end) ->
+            val totals = calculateTotals(transactions, start, end)
+            runningCumulative += totals.netCashFlowMinor
+            CashFlowPoint(
+                id = id,
+                startMillis = start,
+                endMillisExclusive = end,
+                incomeMinor = totals.incomeMinor,
+                expenseMinor = totals.expenseMinor,
+                netMinor = totals.netCashFlowMinor,
+                cumulativeNetMinor = runningCumulative
+            )
+        }
+    }
+
+    private const val WEEKLY_BUDGET_PREFIX = "weekly__"
+    private const val WEEKLY_OVERALL_BUDGET_ID = "weekly__overall"
+
+    fun encodeBudgetCategoryId(categoryId: String?, period: BudgetPeriod): String? =
+        when (period) {
+            BudgetPeriod.MONTHLY -> categoryId
+            BudgetPeriod.WEEKLY -> if (categoryId.isNullOrBlank()) WEEKLY_OVERALL_BUDGET_ID else "$WEEKLY_BUDGET_PREFIX$categoryId"
+        }
+
+    fun decodeBudgetPeriod(storedCategoryId: String?): BudgetPeriod =
+        if (storedCategoryId != null && storedCategoryId.startsWith(WEEKLY_BUDGET_PREFIX)) {
+            BudgetPeriod.WEEKLY
+        } else {
+            BudgetPeriod.MONTHLY
+        }
+
+    fun decodeBudgetCategoryId(storedCategoryId: String?): String? = when {
+        storedCategoryId == null -> null
+        storedCategoryId == WEEKLY_OVERALL_BUDGET_ID -> null
+        storedCategoryId.startsWith(WEEKLY_BUDGET_PREFIX) -> storedCategoryId.removePrefix(WEEKLY_BUDGET_PREFIX)
+        else -> storedCategoryId
+    }
+
+    fun weekBounds(
+        dayMillis: Long,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Pair<Long, Long> {
+        val startCal = Calendar.getInstance(timeZone).apply {
+            timeInMillis = dayMillis
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            val firstDow = firstDayOfWeek
+            while (get(Calendar.DAY_OF_WEEK) != firstDow) {
+                add(Calendar.DAY_OF_YEAR, -1)
+            }
+        }
+        val endCal = (startCal.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_YEAR, 7)
+        }
+        return startCal.timeInMillis to endCal.timeInMillis
     }
 
     fun escapeCsvField(value: String): String {

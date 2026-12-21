@@ -19,18 +19,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -64,6 +69,9 @@ import com.example.domain.FinanceCalculator
 import com.example.domain.model.ArthoLanguage
 import com.example.domain.model.CurrencyDisplayMode
 import com.example.domain.model.TransactionType
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.width
+import com.example.presentation.components.CategoryIconBadge
 import com.example.presentation.components.CircleIconButton
 import com.example.ui.theme.DeepEmerald
 import com.example.ui.theme.PureWhite
@@ -118,6 +126,8 @@ fun TransactionEditorSheet(
     }
     var errorText by remember { mutableStateOf<String?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showAllCategoriesPicker by remember { mutableStateOf(false) }
+    var categorySearchQuery by remember { mutableStateOf("") }
 
     val currencyPrefix = if (currencyMode == CurrencyDisplayMode.SYMBOL) "৳ " else "BDT "
     val displayAmount = if (amountInput.isEmpty()) "0" else amountInput
@@ -276,58 +286,158 @@ fun TransactionEditorSheet(
                     }
                 }
 
-                // Category 3-column pill grid (shows all active categories neatly)
+                // Category quick-pick grid + full searchable "All" picker (never hides categories!)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = strings.categoryLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                    val rows = filteredCategories.take(9).chunked(3)
-                    rows.forEach { rowCats ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${strings.categoryLabel} (${filteredCategories.size})",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                        if (filteredCategories.size > 6) {
+                            Surface(
+                                onClick = {
+                                    categorySearchQuery = ""
+                                    showAllCategoriesPicker = true
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("tx_show_all_categories_btn")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.GridView,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "${strings.showAllCategories} (${filteredCategories.size})",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val hasOverflow = filteredCategories.size > 6
+                    val quickPickCategories = remember(filteredCategories, selectedCategoryId, hasOverflow) {
+                        if (!hasOverflow) {
+                            filteredCategories
+                        } else {
+                            val selectedCat = filteredCategories.find { it.id == selectedCategoryId }
+                            val firstFive = filteredCategories.take(5)
+                            if (selectedCat != null && firstFive.none { it.id == selectedCat.id }) {
+                                listOf(selectedCat) + filteredCategories.filterNot { it.id == selectedCat.id }.take(4)
+                            } else {
+                                firstFive
+                            }
+                        }
+                    }
+                    val remainingCount = (filteredCategories.size - quickPickCategories.size).coerceAtLeast(0)
+                    val slots: List<CategoryEntity?> = if (hasOverflow) {
+                        quickPickCategories + listOf<CategoryEntity?>(null) // null represents the "+N more" pill
+                    } else {
+                        quickPickCategories
+                    }
+
+                    slots.chunked(3).forEach { rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            rowCats.forEach { cat ->
-                                val selected = selectedCategoryId == cat.id
-                                Surface(
-                                    onClick = {
-                                        selectedCategoryId = cat.id
-                                        errorText = null
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("tx_category_chip_${cat.id}"),
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = if (selected) DeepEmerald else MaterialTheme.colorScheme.surface
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center,
-                                        modifier = Modifier.padding(horizontal = 8.dp)
+                            rowItems.forEach { cat ->
+                                if (cat == null) {
+                                    Surface(
+                                        onClick = {
+                                            categorySearchQuery = ""
+                                            showAllCategoriesPicker = true
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("tx_more_categories_btn"),
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                                        )
                                     ) {
-                                        Icon(
-                                            imageVector = iconForCategoryKey(cat.iconKey),
-                                            contentDescription = null,
-                                            tint = if (selected) PureWhite else Color(cat.colorHex),
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.padding(start = 5.dp))
-                                        Text(
-                                            text = resolveCategoryLabel(cat, strings),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (selected) PureWhite else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center,
+                                            modifier = Modifier.padding(horizontal = 8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.GridView,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Text(
+                                                text = if (isBn) "+$remainingCount আরও" else "+$remainingCount more",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    val selected = selectedCategoryId == cat.id
+                                    Surface(
+                                        onClick = {
+                                            selectedCategoryId = cat.id
+                                            errorText = null
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("tx_category_chip_${cat.id}"),
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (selected) DeepEmerald else MaterialTheme.colorScheme.surface
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center,
+                                            modifier = Modifier.padding(horizontal = 8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = iconForCategoryKey(cat.iconKey),
+                                                contentDescription = null,
+                                                tint = if (selected) PureWhite else Color(cat.colorHex),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Text(
+                                                text = resolveCategoryLabel(cat, strings),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (selected) PureWhite else MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
-                            repeat(3 - rowCats.size) {
+                            repeat(3 - rowItems.size) {
                                 Spacer(modifier = Modifier.weight(1f))
                             }
                         }
@@ -514,6 +624,248 @@ fun TransactionEditorSheet(
             }
         ) {
             DatePicker(state = pickerState)
+        }
+    }
+    if (showAllCategoriesPicker) {
+        AllCategoriesPickerOverlay(
+            title = strings.allCategoriesTitle,
+            typeLabel = if (selectedType == TransactionType.EXPENSE) strings.expenseLabel else strings.incomeLabel,
+            categories = filteredCategories,
+            selectedCategoryId = selectedCategoryId,
+            searchQuery = categorySearchQuery,
+            onSearchQueryChange = { categorySearchQuery = it },
+            onSelectCategory = { cat ->
+                selectedCategoryId = cat.id
+                errorText = null
+                showAllCategoriesPicker = false
+            },
+            onDismiss = { showAllCategoriesPicker = false }
+        )
+    }
+}
+
+@Composable
+private fun AllCategoriesPickerOverlay(
+    title: String,
+    typeLabel: String,
+    categories: List<CategoryEntity>,
+    selectedCategoryId: String?,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onSelectCategory: (CategoryEntity) -> Unit,
+    onDismiss: () -> Unit
+) {
+    BackHandler(onBack = onDismiss)
+    val strings = LocalArthoStrings.current
+
+    val matchingCategories = remember(categories, searchQuery, strings) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) {
+            categories
+        } else {
+            categories.filter { cat ->
+                resolveCategoryLabel(cat, strings).lowercase().contains(q)
+            }
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 600.dp)
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    CircleIconButton(
+                        icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "Back",
+                        onClick = onDismiss,
+                        testTag = "all_categories_back_btn"
+                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "$typeLabel · ${categories.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    CircleIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        onClick = onDismiss,
+                        testTag = "all_categories_close_btn"
+                    )
+                }
+
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = {
+                        Text(
+                            text = strings.searchCategoriesHint,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { onSearchQueryChange("") },
+                                modifier = Modifier.testTag("all_categories_clear_search_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear search",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = Color.Transparent
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("all_categories_search_input")
+                )
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (matchingCategories.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = strings.noCategoriesMatch,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        matchingCategories.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                pair.forEach { cat ->
+                                    val selected = cat.id == selectedCategoryId
+                                    val borderColor = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                    }
+                                    Surface(
+                                        onClick = { onSelectCategory(cat) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(68.dp)
+                                            .testTag("all_category_item_${cat.id}"),
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surface
+                                        },
+                                        border = BorderStroke(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = borderColor
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            CategoryIconBadge(
+                                                category = cat,
+                                                sizeDp = 40,
+                                                iconSizeDp = 20
+                                            )
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Text(
+                                                text = resolveCategoryLabel(cat, strings),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                },
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            if (selected) {
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(22.dp)
+                                                        .clip(CircleShape)
+                                                        .background(MaterialTheme.colorScheme.primary),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Check,
+                                                        contentDescription = "Selected",
+                                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

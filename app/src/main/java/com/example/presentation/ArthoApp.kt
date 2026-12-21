@@ -455,6 +455,7 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                                     },
                                     onViewAllTransactions = { activeTab = ArthoTab.TRANSACTIONS },
                                     onViewBudgets = { activeTab = ArthoTab.BUDGETS },
+                                    onViewInsights = { activeTab = ArthoTab.INSIGHTS },
                                     onAuthSuccess = {
                                         viewModel.onAuthStateChanged(Firebase.auth.currentUser)
                                     },

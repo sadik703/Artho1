@@ -154,10 +154,12 @@ jobs:
         run: |
           TAG="v1.0.${{ github.run_number }}"
           cp app/build/outputs/apk/debug/app-debug.apk Artho-latest.apk
-          gh release create "$TAG" Artho-latest.apk \
+          gh release create "$TAG" \
+            --draft \
             --title "Artho-অর্থ ($TAG)" \
-            --notes "Tap **Artho-latest.apk** below to download and install on Android (Android 7.0+)." \
-            --latest
+            --notes "Tap **Artho-latest.apk** below to download and install on Android (Android 7.0+)."
+          gh release upload "$TAG" Artho-latest.apk
+          gh release edit "$TAG" --draft=false --latest
           DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/latest/download/Artho-latest.apk"
           RELEASE_PAGE="https://github.com/${{ github.repository }}/releases/latest"
           {
