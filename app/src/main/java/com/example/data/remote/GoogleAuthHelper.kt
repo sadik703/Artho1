@@ -9,6 +9,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -127,20 +128,45 @@ object GoogleAuthHelper {
             try {
                 val cred = credentialManager.getCredential(activity, request).credential
                 if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                    val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                    Firebase.auth.signInWithCredential(
-                        GoogleAuthProvider.getCredential(token, null)
-                    ).await()
-                    onAuthSuccess()
+                    val token = try {
+                        GoogleIdTokenCredential.createFrom(cred.data).idToken
+                    } catch (e: Exception) {
+                        Log.e("Auth", "Failed to parse Google ID token", e)
+                        onAuthError("Could not read Google account token: ${e.localizedMessage ?: e.javaClass.simpleName}")
+                        return@launch
+                    }
+                    try {
+                        Firebase.auth.signInWithCredential(
+                            GoogleAuthProvider.getCredential(token, null)
+                        ).await()
+                        onAuthSuccess()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e("Auth", "Firebase signInWithCredential failed", e)
+                        onAuthError("Firebase login failed: ${e.localizedMessage ?: e.javaClass.simpleName}")
+                    }
                 } else {
-                    onAuthError("Unexpected credential type")
+                    onAuthError("Unexpected credential type: ${cred.type}")
                 }
             } catch (e: GetCredentialCancellationException) {
-                Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-                onAuthCancelled()
+                val detail = e.errorMessage?.toString() ?: e.message.orEmpty()
+                Log.w("Auth", "Google Sign-In cancelled/dismissed: $detail", e)
+                val looksLikeConfigError = listOf(
+                    "28444", "developer", "reauth", "sha", "12500", "config", "error", "failed"
+                ).any { detail.contains(it, ignoreCase = true) }
+                if (looksLikeConfigError) {
+                    onAuthError("Google Sign-In blocked: $detail (Check SHA-1 in Firebase and GOOGLE_SERVICES_JSON secret)")
+                } else {
+                    onAuthCancelled()
+                }
             } catch (e: NoCredentialException) {
                 Log.w("Auth", "No Google account available for Sign-In: ${e.message}", e)
                 onAuthError("No Google account found on this device. Add one in Android Settings and try again.")
+            } catch (e: GetCredentialException) {
+                val detail = e.errorMessage?.toString() ?: e.message ?: e.type
+                Log.e("Auth", "Google Sign-In CredentialException (${e.type}): $detail", e)
+                onAuthError("Google Sign-In error: $detail")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

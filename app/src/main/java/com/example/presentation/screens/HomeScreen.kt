@@ -93,6 +93,7 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var isSigningIn by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf<String?>(null) }
     var hideSignInPrompt by remember { mutableStateOf(false) }
     val currencyMode = uiState.preferences.currencyDisplayMode
     val language = uiState.preferences.language
@@ -371,6 +372,7 @@ fun HomeScreen(
                                 isLoading = isSigningIn,
                                 testTag = "home_google_sign_in_btn",
                                 onClick = {
+                                    authError = null
                                     isSigningIn = true
                                     GoogleAuthHelper.onGoogleSignInClicked(
                                         context = context,
@@ -378,10 +380,12 @@ fun HomeScreen(
                                         scope = scope,
                                         onAuthSuccess = {
                                             isSigningIn = false
+                                            authError = null
                                             onAuthSuccess()
                                         },
                                         onAuthError = { msg ->
                                             isSigningIn = false
+                                            authError = msg
                                             onAuthError(msg)
                                         },
                                         onAuthCancelled = {
@@ -390,6 +394,13 @@ fun HomeScreen(
                                     )
                                 }
                             )
+                            if (!authError.isNullOrBlank()) {
+                                Text(
+                                    text = authError.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
                         }
                     }
                 }

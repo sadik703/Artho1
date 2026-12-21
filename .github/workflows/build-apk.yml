@@ -39,9 +39,11 @@ jobs:
 
       - name: Prepare debug keystore
         run: |
+          KEYSTORE_SOURCE="existing debug.keystore"
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
               tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore || rm -f debug.keystore
+              KEYSTORE_SOURCE="debug.keystore.base64"
             fi
           fi
           if [ ! -s debug.keystore ] || ! keytool -list -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android > /dev/null 2>&1; then
@@ -50,13 +52,15 @@ jobs:
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
-            echo "Generated temporary debug.keystore"
+            KEYSTORE_SOURCE="temporary generated keystore (SHA-1 will NOT match Firebase)"
+            echo "::warning::debug.keystore.base64 missing or invalid; generated temporary keystore. Google Sign-In will fail with SHA-1 mismatch!"
           else
-            echo "Using valid debug.keystore"
+            echo "Using valid debug.keystore ($KEYSTORE_SOURCE)"
           fi
           SHA1=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android 2>/dev/null | awk '/SHA1:|SHA-1:/{print; exit}' || true)
           {
             echo "### ARTHO Debug APK"
+            echo "Keystore source: ${KEYSTORE_SOURCE}"
             echo "Signing certificate: ${SHA1:-unavailable}"
           } >> "$GITHUB_STEP_SUMMARY"
 
