@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -147,3 +147,25 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish shareable GitHub Release (latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Artho-latest.apk
+          if gh release view latest > /dev/null 2>&1; then
+            gh release upload latest Artho-latest.apk --clobber
+          else
+            gh release create latest Artho-latest.apk \
+              --title "Artho-অর্থ (Latest APK)" \
+              --notes "Tap **Artho-latest.apk** below to download and install on Android (Android 7.0+)." \
+              --latest
+          fi
+          DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/latest/download/Artho-latest.apk"
+          RELEASE_PAGE="https://github.com/${{ github.repository }}/releases/latest"
+          {
+            echo ""
+            echo "### Shareable Download Link (No GitHub login needed if repo is public)"
+            echo "- Direct APK: ${DOWNLOAD_URL}"
+            echo "- Release page: ${RELEASE_PAGE}"
+          } >> "$GITHUB_STEP_SUMMARY"
