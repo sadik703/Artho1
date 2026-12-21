@@ -35,16 +35,17 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +72,7 @@ import com.example.presentation.sheets.TransactionEditorSheet
 import com.example.ui.theme.ArthoTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -98,25 +100,39 @@ fun ArthoApp(viewModel: ArthoViewModel) {
     val scope = rememberCoroutineScope()
     val strings = stringsForLanguage(uiState.preferences.language)
 
-    // Observe Firebase Auth state without blocking local-first usage
-    val currentUser by remember { Firebase.auth.authStateFlow() }
-        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    // Defer Firebase Auth & Credential Manager until after the first frame commits
+    // so SurfaceSyncGroup never stalls during cold start.
+    var authReadyToStart by remember { mutableStateOf(false) }
+    var autoSignInAttempted by remember { mutableStateOf(false) }
 
-    LaunchedEffect(currentUser?.uid) {
-        viewModel.onAuthStateChanged(currentUser)
+    LaunchedEffect(uiState.isReady) {
+        if (uiState.isReady && !authReadyToStart) {
+            withFrameNanos { }
+            delay(300L)
+            authReadyToStart = true
+        }
     }
 
-    // Silent Credential Manager auto-sign-in once if user previously authorized an account
-    DisposableEffect(Unit) {
-        val credentialManager = CredentialManager.create(context)
-        GoogleAuthHelper.attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            scope = scope,
-            onAuthSuccess = { viewModel.onAuthStateChanged(Firebase.auth.currentUser) },
-            onUnauthenticated = { /* Stay in local-only mode seamlessly */ }
-        )
-        onDispose { }
+    LaunchedEffect(authReadyToStart) {
+        if (authReadyToStart) {
+            Firebase.auth.authStateFlow().collect { user ->
+                viewModel.onAuthStateChanged(user)
+            }
+        }
+    }
+
+    LaunchedEffect(authReadyToStart, autoSignInAttempted) {
+        if (authReadyToStart && !autoSignInAttempted) {
+            autoSignInAttempted = true
+            val credentialManager = CredentialManager.create(context)
+            GoogleAuthHelper.attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                scope = scope,
+                onAuthSuccess = { viewModel.onAuthStateChanged(Firebase.auth.currentUser) },
+                onUnauthenticated = { /* Stay in local-only mode seamlessly */ }
+            )
+        }
     }
 
     LaunchedEffect(snackbarMessage) {
@@ -161,7 +177,10 @@ fun ArthoApp(viewModel: ArthoViewModel) {
             language = uiState.preferences.language
         ) {
             if (!uiState.isReady) {
-                Box(modifier = Modifier.fillMaxSize())
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {}
                 return@ArthoTheme
             }
 

@@ -68,6 +68,10 @@ object GoogleAuthHelper {
             onUnauthenticated()
             return
         }
+        if (clientId.isBlank() || clientId.contains("placeholder", ignoreCase = true)) {
+            onUnauthenticated()
+            return
+        }
         val googleIdOption = GetGoogleIdOption.Builder()
             .setFilterByAuthorizedAccounts(true)
             .setServerClientId(clientId)

@@ -23,10 +23,12 @@ import com.example.domain.model.ThemePreference
 import com.example.domain.model.TransactionType
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -103,7 +105,7 @@ class ArthoViewModel(
     val snackbarMessage: StateFlow<String?> = _snackbarFlow
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             repository.ensureDefaultCategories()
         }
     }
@@ -275,7 +277,7 @@ class ArthoViewModel(
             isSyncing = meta.isSyncing,
             lastSyncError = meta.lastSyncError
         )
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
         initialValue = ArthoUiState()

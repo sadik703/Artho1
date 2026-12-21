@@ -27,14 +27,19 @@ data class SyncReport(
 )
 
 class CloudSyncEngine(
-    private val db: FirebaseFirestore,
+    private val dbProvider: () -> FirebaseFirestore,
     private val localDb: ArthoDatabase,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val authProvider: () -> FirebaseAuth = { Firebase.auth }
 ) {
+    private val db: FirebaseFirestore by lazy { dbProvider() }
+    private val auth: FirebaseAuth by lazy { authProvider() }
+
     constructor(context: Context, localDb: ArthoDatabase) : this(
-        db = FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        ),
+        dbProvider = {
+            FirebaseFirestore.getInstance(
+                context.applicationContext.getString(R.string.firestore_database_id)
+            )
+        },
         localDb = localDb
     )
 

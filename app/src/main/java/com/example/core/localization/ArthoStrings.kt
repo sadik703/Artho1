@@ -107,6 +107,9 @@ data class ArthoStrings(
     val validationAmountError: String,
     val validationCategoryError: String,
     val noMatchingTransactions: String,
+    val filterByDate: String,
+    val clearDateFilter: String,
+    val noTransactionsOnDate: String,
     // Budgets
     val monthlyBudgets: String,
     val addBudget: String,
@@ -193,7 +196,7 @@ data class ArthoStrings(
 )
 
 val EnglishStrings = ArthoStrings(
-    appTitle = "ARTHO",
+    appTitle = "Artho-অর্থ",
     tagline = "Understand your money.",
     altTagline = "Every taka matters.",
     welcomeTitle = "Welcome to ARTHO",
@@ -259,6 +262,9 @@ val EnglishStrings = ArthoStrings(
     validationAmountError = "Enter a valid amount greater than 0",
     validationCategoryError = "Select a category",
     noMatchingTransactions = "No matching transactions found",
+    filterByDate = "Pick date",
+    clearDateFilter = "Clear date filter",
+    noTransactionsOnDate = "No transactions recorded on this date",
     monthlyBudgets = "Monthly Budgets",
     addBudget = "Add Budget",
     editBudget = "Edit Budget",
@@ -358,7 +364,7 @@ val EnglishStrings = ArthoStrings(
 )
 
 val BanglaStrings = ArthoStrings(
-    appTitle = "অর্থ",
+    appTitle = "Artho-অর্থ",
     tagline = "আপনার টাকার হিসাব সহজ করুন।",
     altTagline = "প্রতিটি টাকা গুরুত্বপূর্ণ।",
     welcomeTitle = "অর্থ-তে স্বাগতম",
@@ -424,6 +430,9 @@ val BanglaStrings = ArthoStrings(
     validationAmountError = "০-এর চেয়ে বড় সঠিক পরিমাণ লিখুন",
     validationCategoryError = "একটি ক্যাটাগরি নির্বাচন করুন",
     noMatchingTransactions = "কোনো মিল পাওয়া যায়নি",
+    filterByDate = "তারিখ বাছুন",
+    clearDateFilter = "তারিখের ফিল্টার সরান",
+    noTransactionsOnDate = "এই তারিখে কোনো লেনদেন পাওয়া যায়নি",
     monthlyBudgets = "মাসিক বাজেট",
     addBudget = "নতুন বাজেট",
     editBudget = "বাজেট সম্পাদনা",

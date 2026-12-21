@@ -1,5 +1,5 @@
 {
-  "name": "ARTHO",
+  "name": "Artho-অর্থ",
   "description": "Bangladesh-first bilingual offline-first personal finance, budgeting, and savings tracker with optional cloud sync.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
