@@ -1,5 +1,12 @@
 package com.example.presentation.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material3.Card
@@ -43,6 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -497,7 +507,7 @@ fun HomeScreen(
                 }
             }
 
-            // Monthly budget grouped card
+            // Budgets grouped card
             if (uiState.budgets.isNotEmpty()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -507,7 +517,7 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = strings.monthlyBudgets,
+                                text = strings.navBudgets,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onBackground
@@ -638,6 +648,155 @@ fun HomeScreen(
                         showTime = true
                     )
                 }
+            }
+        }
+
+        // Floating budget pill showing pending remaining limit when any budget is set
+        val featuredBudget = remember(uiState.budgets) {
+            pickFeaturedBudget(uiState.budgets)
+        }
+        AnimatedVisibility(
+            visible = featuredBudget != null,
+            enter = fadeIn() + scaleIn(initialScale = 0.88f),
+            exit = fadeOut() + scaleOut(targetScale = 0.88f),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 18.dp, bottom = 16.dp)
+        ) {
+            featuredBudget?.let { budget ->
+                FloatingBudgetLimitPill(
+                    budget = budget,
+                    currencyMode = currencyMode,
+                    language = language,
+                    onClick = onViewBudgets
+                )
+            }
+        }
+    }
+}
+
+private fun pickFeaturedBudget(budgets: List<com.example.presentation.BudgetUiItem>): com.example.presentation.BudgetUiItem? {
+    if (budgets.isEmpty()) return null
+    val overalls = budgets.filter { it.rawCategoryId == null }
+    if (overalls.isNotEmpty()) {
+        // Show whichever overall budget is closest to or over its limit; prefer weekly on tie
+        return overalls.maxWithOrNull(
+            compareBy<com.example.presentation.BudgetUiItem> { it.computation.rawPercentage }
+                .thenBy { it.period == com.example.domain.BudgetPeriod.WEEKLY }
+        )
+    }
+    return budgets.maxByOrNull { it.computation.rawPercentage }
+}
+
+@Composable
+private fun FloatingBudgetLimitPill(
+    budget: com.example.presentation.BudgetUiItem,
+    currencyMode: com.example.domain.model.CurrencyDisplayMode,
+    language: com.example.domain.model.ArthoLanguage,
+    onClick: () -> Unit
+) {
+    val strings = LocalArthoStrings.current
+    val semantic = LocalArthoColors.current
+    val isBn = language == com.example.domain.model.ArthoLanguage.BN
+    val comp = budget.computation
+
+    val (containerColor, ringColor, borderColor, labelColor) = when {
+        comp.isOverBudget -> listOf(
+            semantic.expenseBackground,
+            semantic.expenseText,
+            semantic.expenseText.copy(alpha = 0.35f),
+            semantic.expenseText
+        )
+        comp.isWarning -> listOf(
+            semantic.warningBackground,
+            ChampagneGold,
+            ChampagneGold.copy(alpha = 0.5f),
+            semantic.warningText
+        )
+        else -> listOf(
+            MaterialTheme.colorScheme.surface,
+            MaterialTheme.colorScheme.primary,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+            MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    val isWeekly = budget.period == com.example.domain.BudgetPeriod.WEEKLY
+    val label = when {
+        comp.isOverBudget -> strings.overBudgetLabel
+        budget.category != null -> {
+            val catName = resolveCategoryLabel(budget.category, strings)
+            if (isBn) "$catName বাকি" else "$catName left"
+        }
+        isWeekly -> if (isBn) "সাপ্তাহিক বাকি" else "Weekly left"
+        else -> if (isBn) "মাসিক বাকি" else "Monthly left"
+    }
+    val remainingValue = formatMoneyMinor(
+        amountMinor = comp.remainingMinor,
+        currencyMode = currencyMode,
+        explicitPlusMinus = comp.remainingMinor < 0L
+    )
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(999.dp),
+        color = containerColor,
+        shadowElevation = 6.dp,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier
+            .widthIn(max = 224.dp)
+            .testTag("home_floating_budget_btn")
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(36.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val trackColor = ringColor.copy(alpha = 0.2f)
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokeW = 3.2.dp.toPx()
+                    drawArc(
+                        color = trackColor,
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        color = ringColor,
+                        startAngle = -90f,
+                        sweepAngle = (comp.progressFraction * 360f).coerceIn(0f, 360f),
+                        useCenter = false,
+                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.PieChart,
+                    contentDescription = label,
+                    tint = ringColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Column {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = labelColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = remainingValue,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (comp.isOverBudget) semantic.expenseText else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
