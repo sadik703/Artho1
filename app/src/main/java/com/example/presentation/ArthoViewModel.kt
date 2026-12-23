@@ -19,6 +19,7 @@ import com.example.domain.FinanceCalculator
 import com.example.domain.GoalProgressComputation
 import com.example.domain.LedgerTransaction
 import com.example.domain.MonthlyTotals
+import com.example.domain.model.AccentPalette
 import com.example.domain.model.ArthoLanguage
 import com.example.domain.model.CurrencyDisplayMode
 import com.example.domain.model.SyncBannerState
@@ -370,6 +371,12 @@ class ArthoViewModel(
         viewModelScope.launch {
             prefsRepo.setThemePreference(theme)
             triggerSyncIfSignedIn()
+        }
+    }
+
+    fun setAccentPalette(palette: AccentPalette) {
+        viewModelScope.launch {
+            prefsRepo.setAccentPalette(palette)
         }
     }
 

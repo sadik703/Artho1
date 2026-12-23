@@ -83,3 +83,16 @@ enum class ThemePreference(val code: String) {
             entries.firstOrNull { it.code == code } ?: SYSTEM
     }
 }
+
+enum class AccentPalette(val code: String) {
+    EMERALD("emerald"),
+    OCEAN("ocean"),
+    INDIGO("indigo"),
+    TERRACOTTA("terracotta"),
+    SLATE("slate");
+
+    companion object {
+        fun fromCode(code: String?): AccentPalette =
+            entries.firstOrNull { it.code == code } ?: EMERALD
+    }
+}

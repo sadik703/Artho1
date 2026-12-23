@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DarkMode
@@ -86,6 +87,7 @@ import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.syncStateLabel
 import com.example.data.remote.AppUpdateInfo
 import com.example.data.remote.GoogleAuthHelper
+import com.example.domain.model.AccentPalette
 import com.example.domain.model.ArthoLanguage
 import com.example.domain.model.CurrencyDisplayMode
 import com.example.domain.model.ThemePreference
@@ -93,9 +95,8 @@ import com.example.presentation.ArthoUiState
 import com.example.presentation.components.CircleIconButton
 import com.example.presentation.components.HairlineDivider
 import com.example.presentation.components.SyncStatusChip
-import com.example.ui.theme.ChampagneGold
-import com.example.ui.theme.DeepEmerald
-import com.example.ui.theme.DeepEmeraldDarker
+import com.example.ui.theme.AccentPaletteSpecs
+import com.example.ui.theme.LocalArthoColors
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.SoftMint
 
@@ -106,6 +107,7 @@ fun SettingsScreen(
     onSelectLanguage: (ArthoLanguage) -> Unit,
     onSelectCurrencyMode: (CurrencyDisplayMode) -> Unit,
     onSelectTheme: (ThemePreference) -> Unit,
+    onSelectAccentPalette: (AccentPalette) -> Unit = {},
     onSyncNow: () -> Unit,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
@@ -127,6 +129,7 @@ fun SettingsScreen(
     BackHandler(onBack = onBack)
 
     val strings = LocalArthoStrings.current
+    val semantic = LocalArthoColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -196,7 +199,7 @@ fun SettingsScreen(
                             .clip(RoundedCornerShape(26.dp))
                             .background(
                                 Brush.linearGradient(
-                                    colors = listOf(DeepEmerald, DeepEmeraldDarker)
+                                    colors = listOf(semantic.heroStart, semantic.heroEnd)
                                 )
                             )
                             .padding(20.dp)
@@ -211,10 +214,10 @@ fun SettingsScreen(
                                         modifier = Modifier
                                             .size(54.dp)
                                             .clip(CircleShape)
-                                            .background(ChampagneGold.copy(alpha = 0.22f))
+                                            .background(semantic.goldAccent.copy(alpha = 0.22f))
                                             .border(
                                                 width = 1.5.dp,
-                                                color = ChampagneGold.copy(alpha = 0.6f),
+                                                color = semantic.goldAccent.copy(alpha = 0.6f),
                                                 shape = CircleShape
                                             ),
                                         contentAlignment = Alignment.Center
@@ -314,14 +317,14 @@ fun SettingsScreen(
                                     shape = RoundedCornerShape(999.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = PureWhite,
-                                        contentColor = DeepEmerald
+                                        contentColor = semantic.heroStart
                                     )
                                 ) {
                                     if (isSigningIn) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(20.dp),
                                             strokeWidth = 2.dp,
-                                            color = DeepEmerald
+                                            color = semantic.heroStart
                                         )
                                     } else {
                                         Box(
@@ -335,7 +338,7 @@ fun SettingsScreen(
                                                 text = "G",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = DeepEmerald
+                                                color = semantic.heroStart
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(10.dp))
@@ -396,7 +399,7 @@ fun SettingsScreen(
                                         shape = RoundedCornerShape(999.dp),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = PureWhite,
-                                            contentColor = DeepEmerald
+                                            contentColor = semantic.heroStart
                                         )
                                     ) {
                                         Icon(Icons.Rounded.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -523,6 +526,78 @@ fun SettingsScreen(
                                         onClick = { onSelectTheme(ThemePreference.DARK) },
                                         modifier = Modifier.weight(1f)
                                     )
+                                }
+                            }
+
+                            Column {
+                                Text(
+                                    text = strings.accentColorSetting,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 2.dp, bottom = 8.dp)
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AccentPaletteSpecs.forEach { spec ->
+                                        val selected = uiState.preferences.accentPalette == spec.palette
+                                        val paletteLabel = when (spec.palette) {
+                                            AccentPalette.EMERALD -> if (isBn) "পান্না" else "Emerald"
+                                            AccentPalette.OCEAN -> if (isBn) "সাগর" else "Ocean"
+                                            AccentPalette.INDIGO -> if (isBn) "নীল" else "Indigo"
+                                            AccentPalette.TERRACOTTA -> if (isBn) "টেরাকোটা" else "Rust"
+                                            AccentPalette.SLATE -> if (isBn) "স্লেট" else "Slate"
+                                        }
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable { onSelectAccentPalette(spec.palette) }
+                                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                                .testTag("settings_accent_${spec.palette.code}")
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(40.dp)
+                                                    .clip(CircleShape)
+                                                    .background(spec.swatchColor)
+                                                    .then(
+                                                        if (selected) {
+                                                            Modifier.border(
+                                                                width = 2.5.dp,
+                                                                color = spec.lightGoldAccent,
+                                                                shape = CircleShape
+                                                            )
+                                                        } else Modifier
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (selected) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Check,
+                                                        contentDescription = "$paletteLabel selected",
+                                                        tint = PureWhite,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                text = paletteLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
                                 }
                             }
 

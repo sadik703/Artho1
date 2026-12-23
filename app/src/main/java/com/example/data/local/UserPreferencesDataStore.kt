@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.domain.model.AccentPalette
 import com.example.domain.model.ArthoLanguage
 import com.example.domain.model.CurrencyDisplayMode
 import com.example.domain.model.ThemePreference
@@ -29,7 +30,8 @@ data class UserPreferences(
     val lastUpdateCheckMillis: Long = 0L,
     val homeHeroTab: Int = -1,
     val budgetAlertsEnabled: Boolean = false,
-    val notifiedBudgetAlertKeys: Set<String> = emptySet()
+    val notifiedBudgetAlertKeys: Set<String> = emptySet(),
+    val accentPalette: AccentPalette = AccentPalette.EMERALD
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -46,6 +48,7 @@ class UserPreferencesRepository(private val context: Context) {
         val HOME_HERO_TAB = intPreferencesKey("home_hero_tab")
         val BUDGET_ALERTS_ENABLED = booleanPreferencesKey("budget_alerts_enabled")
         val NOTIFIED_BUDGET_ALERT_KEYS = stringSetPreferencesKey("notified_budget_alert_keys")
+        val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.arthoDataStore.data.map { prefs ->
@@ -60,7 +63,8 @@ class UserPreferencesRepository(private val context: Context) {
             lastUpdateCheckMillis = prefs[Keys.LAST_UPDATE_CHECK_MILLIS] ?: 0L,
             homeHeroTab = prefs[Keys.HOME_HERO_TAB] ?: -1,
             budgetAlertsEnabled = prefs[Keys.BUDGET_ALERTS_ENABLED] ?: false,
-            notifiedBudgetAlertKeys = prefs[Keys.NOTIFIED_BUDGET_ALERT_KEYS].orEmpty()
+            notifiedBudgetAlertKeys = prefs[Keys.NOTIFIED_BUDGET_ALERT_KEYS].orEmpty(),
+            accentPalette = AccentPalette.fromCode(prefs[Keys.ACCENT_PALETTE])
         )
     }
 
@@ -106,5 +110,9 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setNotifiedBudgetAlertKeys(keys: Set<String>) {
         context.arthoDataStore.edit { it[Keys.NOTIFIED_BUDGET_ALERT_KEYS] = keys }
+    }
+
+    suspend fun setAccentPalette(palette: AccentPalette) {
+        context.arthoDataStore.edit { it[Keys.ACCENT_PALETTE] = palette.code }
     }
 }

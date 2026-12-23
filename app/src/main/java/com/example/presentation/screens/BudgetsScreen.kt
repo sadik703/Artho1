@@ -61,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -81,8 +82,6 @@ import com.example.presentation.ArthoUiState
 import com.example.presentation.BudgetUiItem
 import com.example.presentation.components.CategoryIconBadge
 import com.example.presentation.components.EmptyStateCard
-import com.example.ui.theme.ChampagneGold
-import com.example.ui.theme.DeepEmerald
 import com.example.ui.theme.LocalArthoColors
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.SoftMint
@@ -308,16 +307,22 @@ fun BudgetsScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
                             .clickable {
                                 editingBudget = overallBudget
                                 showEditor = true
                             },
                         shape = RoundedCornerShape(24.dp),
-                        color = DeepEmerald
+                        color = Color.Transparent
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(semantic.heroStart, semantic.heroEnd)
+                                    )
+                                )
                                 .padding(22.dp)
                         ) {
                             Row(
@@ -355,7 +360,7 @@ fun BudgetsScreen(
                                             text = hint,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = ChampagneGold,
+                                            color = semantic.goldAccent,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                         )
                                     }
@@ -396,7 +401,7 @@ fun BudgetsScreen(
                                         "${strings.remainingLabel} ${formatMoneyMinor(totalLeftMinor, currencyMode)}"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (isHeroOver) ChampagneGold else SoftMint.copy(alpha = 0.92f),
+                                    color = if (isHeroOver) semantic.goldAccent else SoftMint.copy(alpha = 0.92f),
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -502,7 +507,7 @@ fun BudgetsScreen(
                         val label = resolveCategoryLabel(item.category, strings)
                         val barColor = when {
                             item.computation.isOverBudget -> semantic.expenseText
-                            item.computation.isWarning -> ChampagneGold
+                            item.computation.isWarning -> semantic.goldAccent
                             else -> MaterialTheme.colorScheme.primary
                         }
                         Card(

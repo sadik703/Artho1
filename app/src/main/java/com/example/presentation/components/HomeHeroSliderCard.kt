@@ -44,6 +44,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
@@ -60,8 +61,6 @@ import com.example.domain.FinanceCalculator
 import com.example.domain.model.ArthoLanguage
 import com.example.presentation.ArthoUiState
 import com.example.presentation.BudgetUiItem
-import com.example.ui.theme.ChampagneGold
-import com.example.ui.theme.DeepEmerald
 import com.example.ui.theme.LocalArthoColors
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.SoftMint
@@ -83,6 +82,7 @@ fun HomeHeroSliderCard(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalArthoStrings.current
+    val semantic = LocalArthoColors.current
     val scope = rememberCoroutineScope()
     val hasBudgets = uiState.budgets.isNotEmpty()
 
@@ -163,11 +163,16 @@ fun HomeHeroSliderCard(
             .fillMaxWidth()
             .testTag("home_hero_slider_card"),
         shape = RoundedCornerShape(24.dp),
-        color = DeepEmerald
+        color = semantic.heroStart
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(semantic.heroStart, semantic.heroEnd)
+                    )
+                )
                 .padding(top = 14.dp, bottom = 14.dp)
         ) {
             // Fixed top row: compact segmented switcher + contextual action pill
@@ -218,7 +223,7 @@ fun HomeHeroSliderCard(
                         Icon(
                             imageVector = if (isOnCashFlow) Icons.Rounded.ShowChart else Icons.Rounded.PieChart,
                             contentDescription = if (isOnCashFlow) strings.cashFlowTrendTitle else strings.navBudgets,
-                            tint = ChampagneGold,
+                            tint = semantic.goldAccent,
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
@@ -271,7 +276,7 @@ fun HomeHeroSliderCard(
                         label = "heroDotWidth"
                     )
                     val dotColor by animateColorAsState(
-                        targetValue = if (selected) ChampagneGold else PureWhite.copy(alpha = 0.28f),
+                        targetValue = if (selected) semantic.goldAccent else PureWhite.copy(alpha = 0.28f),
                         label = "heroDotColor"
                     )
                     Box(
@@ -295,6 +300,7 @@ private fun HeroTabPill(
     onClick: () -> Unit,
     testTag: String
 ) {
+    val semantic = LocalArthoColors.current
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
@@ -309,7 +315,7 @@ private fun HeroTabPill(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) DeepEmerald else SoftMint.copy(alpha = 0.88f),
+            color = if (selected) semantic.heroStart else SoftMint.copy(alpha = 0.88f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -380,7 +386,7 @@ private fun CashFlowHeroContent(uiState: ArthoUiState) {
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(RoundedCornerShape(999.dp)),
-            color = if (isHealthy) ChampagneGold else overCoral,
+            color = if (isHealthy) semantic.goldAccent else overCoral,
             trackColor = PureWhite.copy(alpha = 0.16f),
             strokeCap = StrokeCap.Round
         )
@@ -399,7 +405,7 @@ private fun CashFlowHeroContent(uiState: ArthoUiState) {
                 text = statusLabel,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = if (isHealthy) ChampagneGold else overCoral
+                color = if (isHealthy) semantic.goldAccent else overCoral
             )
         }
     }
@@ -439,8 +445,8 @@ private fun BudgetRemainingHeroContent(
                 onClick = onViewBudgets,
                 shape = RoundedCornerShape(999.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = ChampagneGold,
-                    contentColor = DeepEmerald
+                    containerColor = semantic.goldAccent,
+                    contentColor = semantic.heroStart
                 ),
                 modifier = Modifier.testTag("home_hero_create_budget_btn")
             ) {
@@ -524,12 +530,12 @@ private fun BudgetRemainingHeroContent(
 
     val accentColor = when {
         comp.isOverBudget -> overCoral
-        else -> ChampagneGold
+        else -> semantic.goldAccent
     }
 
     val amountColor = when {
         comp.isOverBudget -> overCoral
-        comp.isWarning -> ChampagneGold
+        comp.isWarning -> semantic.goldAccent
         else -> PureWhite
     }
 
@@ -637,11 +643,12 @@ private fun PeriodMiniChip(
     onClick: () -> Unit,
     testTag: String
 ) {
+    val semantic = LocalArthoColors.current
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) ChampagneGold else Color.Transparent)
+            .background(if (selected) semantic.goldAccent else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 3.dp)
             .testTag(testTag),
@@ -651,7 +658,7 @@ private fun PeriodMiniChip(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = if (selected) DeepEmerald else SoftMint.copy(alpha = 0.85f),
+            color = if (selected) semantic.heroStart else SoftMint.copy(alpha = 0.85f),
             maxLines = 1
         )
     }

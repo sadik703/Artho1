@@ -286,6 +286,7 @@ fun ArthoApp(
     CompositionLocalProvider(LocalArthoStrings provides strings) {
         ArthoTheme(
             themePreference = uiState.preferences.themePreference,
+            accentPalette = uiState.preferences.accentPalette,
             language = uiState.preferences.language
         ) {
             if (!uiState.isReady) {
@@ -348,6 +349,7 @@ fun ArthoApp(
                     onSelectLanguage = viewModel::setLanguage,
                     onSelectCurrencyMode = viewModel::setCurrencyMode,
                     onSelectTheme = viewModel::setThemePreference,
+                    onSelectAccentPalette = viewModel::setAccentPalette,
                     onSyncNow = viewModel::syncNow,
                     onAuthSuccess = {
                         viewModel.onAuthStateChanged(Firebase.auth.currentUser)

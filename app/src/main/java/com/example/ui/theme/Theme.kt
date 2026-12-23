@@ -2,6 +2,7 @@ package com.example.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -11,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.domain.model.AccentPalette
 import com.example.domain.model.ArthoLanguage
 import com.example.domain.model.ThemePreference
 
@@ -26,42 +28,125 @@ data class ArthoSemanticColors(
     val heroEnd: Color
 )
 
-private val LightSemanticColors = ArthoSemanticColors(
-    incomeText = IncomeEmerald,
-    incomeBackground = IncomeBgLight,
-    expenseText = ExpenseCoral,
-    expenseBackground = ExpenseBgLight,
-    warningText = WarningAmber,
-    warningBackground = WarningBgLight,
-    goldAccent = ChampagneGold,
-    heroStart = DeepEmerald,
-    heroEnd = DeepEmeraldDarker
+data class AccentPaletteSpec(
+    val palette: AccentPalette,
+    val swatchColor: Color,
+    val lightPrimary: Color,
+    val lightPrimaryDarker: Color,
+    val lightContainer: Color,
+    val lightSecondary: Color,
+    val lightGoldAccent: Color,
+    val darkPrimary: Color,
+    val darkContainer: Color,
+    val darkHeroStart: Color,
+    val darkHeroEnd: Color,
+    val darkBackground: Color,
+    val darkSurface: Color,
+    val darkSurfaceVariant: Color,
+    val darkOutline: Color
 )
 
-private val DarkSemanticColors = ArthoSemanticColors(
-    incomeText = DarkIncomeColor,
-    incomeBackground = DarkIncomeBg,
-    expenseText = DarkExpenseColor,
-    expenseBackground = DarkExpenseBg,
-    warningText = ChampagneGold,
-    warningBackground = Color(0xFF33270E),
-    goldAccent = ChampagneGold,
-    heroStart = Color(0xFF174A3B),
-    heroEnd = Color(0xFF0E2F25)
+val AccentPaletteSpecs: List<AccentPaletteSpec> = listOf(
+    AccentPaletteSpec(
+        palette = AccentPalette.EMERALD,
+        swatchColor = DeepEmerald,
+        lightPrimary = DeepEmerald,
+        lightPrimaryDarker = DeepEmeraldDarker,
+        lightContainer = SoftMint,
+        lightSecondary = Color(0xFF2E5C4E),
+        lightGoldAccent = ChampagneGold,
+        darkPrimary = MintAccent,
+        darkContainer = Color(0xFF184839),
+        darkHeroStart = Color(0xFF174A3B),
+        darkHeroEnd = Color(0xFF0E2F25),
+        darkBackground = DarkBackground,
+        darkSurface = DarkSurface,
+        darkSurfaceVariant = DarkSurfaceVariant,
+        darkOutline = DarkOutline
+    ),
+    AccentPaletteSpec(
+        palette = AccentPalette.OCEAN,
+        swatchColor = Color(0xFF0F3E58),
+        lightPrimary = Color(0xFF0F3E58),
+        lightPrimaryDarker = Color(0xFF092A3D),
+        lightContainer = Color(0xFFD0E3EE),
+        lightSecondary = Color(0xFF2B617F),
+        lightGoldAccent = Color(0xFFD6B67C),
+        darkPrimary = Color(0xFF72C3EB),
+        darkContainer = Color(0xFF143C54),
+        darkHeroStart = Color(0xFF154E6E),
+        darkHeroEnd = Color(0xFF0B2F44),
+        darkBackground = Color(0xFF0C141A),
+        darkSurface = Color(0xFF121E26),
+        darkSurfaceVariant = Color(0xFF1C2E3A),
+        darkOutline = Color(0xFF2B4150)
+    ),
+    AccentPaletteSpec(
+        palette = AccentPalette.INDIGO,
+        swatchColor = Color(0xFF2A316B),
+        lightPrimary = Color(0xFF2A316B),
+        lightPrimaryDarker = Color(0xFF1B204B),
+        lightContainer = Color(0xFFD8DBF0),
+        lightSecondary = Color(0xFF4B538F),
+        lightGoldAccent = Color(0xFFE0B86A),
+        darkPrimary = Color(0xFFA5B4FC),
+        darkContainer = Color(0xFF242B5E),
+        darkHeroStart = Color(0xFF333B7E),
+        darkHeroEnd = Color(0xFF1C214C),
+        darkBackground = Color(0xFF0F101A),
+        darkSurface = Color(0xFF161826),
+        darkSurfaceVariant = Color(0xFF22253A),
+        darkOutline = Color(0xFF343854)
+    ),
+    AccentPaletteSpec(
+        palette = AccentPalette.TERRACOTTA,
+        swatchColor = Color(0xFF6B2D26),
+        lightPrimary = Color(0xFF6B2D26),
+        lightPrimaryDarker = Color(0xFF491D18),
+        lightContainer = Color(0xFFEED9D4),
+        lightSecondary = Color(0xFF8C4B42),
+        lightGoldAccent = Color(0xFFDBB675),
+        darkPrimary = Color(0xFFF3A69B),
+        darkContainer = Color(0xFF4E231E),
+        darkHeroStart = Color(0xFF703129),
+        darkHeroEnd = Color(0xFF471C17),
+        darkBackground = Color(0xFF17100F),
+        darkSurface = Color(0xFF211715),
+        darkSurfaceVariant = Color(0xFF30221F),
+        darkOutline = Color(0xFF47332E)
+    ),
+    AccentPaletteSpec(
+        palette = AccentPalette.SLATE,
+        swatchColor = Color(0xFF24343B),
+        lightPrimary = Color(0xFF24343B),
+        lightPrimaryDarker = Color(0xFF162126),
+        lightContainer = Color(0xFFD6E0E4),
+        lightSecondary = Color(0xFF495D66),
+        lightGoldAccent = Color(0xFF77CFA9),
+        darkPrimary = Color(0xFF9AC5D4),
+        darkContainer = Color(0xFF22333B),
+        darkHeroStart = Color(0xFF2D414A),
+        darkHeroEnd = Color(0xFF19262C),
+        darkBackground = Color(0xFF0E1315),
+        darkSurface = Color(0xFF151C20),
+        darkSurfaceVariant = Color(0xFF1F2A30),
+        darkOutline = Color(0xFF303F47)
+    )
 )
 
-val LocalArthoColors = staticCompositionLocalOf { LightSemanticColors }
+fun specForPalette(palette: AccentPalette): AccentPaletteSpec =
+    AccentPaletteSpecs.firstOrNull { it.palette == palette } ?: AccentPaletteSpecs.first()
 
-private val ArthoLightColorScheme = lightColorScheme(
-    primary = DeepEmerald,
+private fun buildLightColorScheme(spec: AccentPaletteSpec): ColorScheme = lightColorScheme(
+    primary = spec.lightPrimary,
     onPrimary = PureWhite,
-    primaryContainer = SoftMint,
-    onPrimaryContainer = DeepEmerald,
-    secondary = Color(0xFF2E5C4E),
+    primaryContainer = spec.lightContainer,
+    onPrimaryContainer = spec.lightPrimary,
+    secondary = spec.lightSecondary,
     onSecondary = SoftLinen,
-    secondaryContainer = Color(0xFFC8DDD2),
-    onSecondaryContainer = DeepEmeraldDarker,
-    tertiary = ChampagneGold,
+    secondaryContainer = spec.lightContainer.copy(alpha = 0.85f),
+    onSecondaryContainer = spec.lightPrimaryDarker,
+    tertiary = spec.lightGoldAccent,
     onTertiary = PrimaryText,
     tertiaryContainer = ChampagneGoldSoft,
     onTertiaryContainer = Color(0xFF3E2E0C),
@@ -82,35 +167,63 @@ private val ArthoLightColorScheme = lightColorScheme(
     onErrorContainer = ExpenseCoral
 )
 
-private val ArthoDarkColorScheme = darkColorScheme(
-    primary = MintAccent,
-    onPrimary = DeepEmeraldDarker,
-    primaryContainer = Color(0xFF184839),
+private fun buildDarkColorScheme(spec: AccentPaletteSpec): ColorScheme = darkColorScheme(
+    primary = spec.darkPrimary,
+    onPrimary = spec.darkHeroEnd,
+    primaryContainer = spec.darkContainer,
     onPrimaryContainer = SoftMint,
-    secondary = Color(0xFF9ACBB5),
-    onSecondary = DeepEmeraldDarker,
-    secondaryContainer = DarkSurfaceVariant,
-    onSecondaryContainer = SoftMint,
-    tertiary = ChampagneGold,
+    secondary = spec.darkPrimary.copy(alpha = 0.85f),
+    onSecondary = spec.darkHeroEnd,
+    secondaryContainer = spec.darkSurfaceVariant,
+    onSecondaryContainer = DarkOnSurface,
+    tertiary = spec.lightGoldAccent,
     onTertiary = Color(0xFF2A1E04),
     tertiaryContainer = Color(0xFF473510),
     onTertiaryContainer = ChampagneGoldSoft,
-    background = DarkBackground,
+    background = spec.darkBackground,
     onBackground = DarkOnSurface,
-    surface = DarkSurface,
+    surface = spec.darkSurface,
     onSurface = DarkOnSurface,
-    surfaceVariant = DarkSurfaceVariant,
+    surfaceVariant = spec.darkSurfaceVariant,
     onSurfaceVariant = DarkOnSurfaceVariant,
-    surfaceContainerLowest = Color(0xFF0A120F),
-    surfaceContainerLow = DarkSurface,
-    surfaceContainer = DarkSurfaceVariant,
-    surfaceContainerHigh = Color(0xFF243A32),
-    outline = DarkOutline,
+    surfaceContainerLowest = spec.darkBackground,
+    surfaceContainerLow = spec.darkSurface,
+    surfaceContainer = spec.darkSurfaceVariant,
+    surfaceContainerHigh = spec.darkOutline,
+    outline = spec.darkOutline,
     error = DarkExpenseColor,
     onError = Color(0xFF450A0A),
     errorContainer = DarkExpenseBg,
     onErrorContainer = DarkExpenseColor
 )
+
+private fun buildLightSemanticColors(spec: AccentPaletteSpec): ArthoSemanticColors = ArthoSemanticColors(
+    incomeText = spec.lightPrimary,
+    incomeBackground = spec.lightContainer,
+    expenseText = ExpenseCoral,
+    expenseBackground = ExpenseBgLight,
+    warningText = WarningAmber,
+    warningBackground = WarningBgLight,
+    goldAccent = spec.lightGoldAccent,
+    heroStart = spec.lightPrimary,
+    heroEnd = spec.lightPrimaryDarker
+)
+
+private fun buildDarkSemanticColors(spec: AccentPaletteSpec): ArthoSemanticColors = ArthoSemanticColors(
+    incomeText = spec.darkPrimary,
+    incomeBackground = spec.darkContainer,
+    expenseText = DarkExpenseColor,
+    expenseBackground = DarkExpenseBg,
+    warningText = spec.lightGoldAccent,
+    warningBackground = Color(0xFF33270E),
+    goldAccent = spec.lightGoldAccent,
+    heroStart = spec.darkHeroStart,
+    heroEnd = spec.darkHeroEnd
+)
+
+val LocalArthoColors = staticCompositionLocalOf {
+    buildLightSemanticColors(AccentPaletteSpecs.first())
+}
 
 val ArthoShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
@@ -123,6 +236,7 @@ val ArthoShapes = Shapes(
 @Composable
 fun ArthoTheme(
     themePreference: ThemePreference = ThemePreference.SYSTEM,
+    accentPalette: AccentPalette = AccentPalette.EMERALD,
     language: ArthoLanguage = ArthoLanguage.EN,
     content: @Composable () -> Unit
 ) {
@@ -132,8 +246,9 @@ fun ArthoTheme(
         ThemePreference.DARK -> true
     }
 
-    val colorScheme = if (isDark) ArthoDarkColorScheme else ArthoLightColorScheme
-    val semanticColors = if (isDark) DarkSemanticColors else LightSemanticColors
+    val spec = specForPalette(accentPalette)
+    val colorScheme = if (isDark) buildDarkColorScheme(spec) else buildLightColorScheme(spec)
+    val semanticColors = if (isDark) buildDarkSemanticColors(spec) else buildLightSemanticColors(spec)
 
     CompositionLocalProvider(LocalArthoColors provides semanticColors) {
         MaterialTheme(

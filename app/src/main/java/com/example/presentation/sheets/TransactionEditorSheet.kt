@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.formatFullDate
+import com.example.core.localization.formatMoneyMinor
 import com.example.core.localization.iconForCategoryKey
 import com.example.core.localization.resolveCategoryLabel
 import com.example.data.local.CategoryEntity
@@ -73,7 +74,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.width
 import com.example.presentation.components.CategoryIconBadge
 import com.example.presentation.components.CircleIconButton
-import com.example.ui.theme.DeepEmerald
+import com.example.ui.theme.LocalArthoColors
 import com.example.ui.theme.PureWhite
 import java.util.Calendar
 import java.util.TimeZone
@@ -98,6 +99,7 @@ fun TransactionEditorSheet(
     BackHandler(onBack = onDismiss)
 
     val strings = LocalArthoStrings.current
+    val semantic = LocalArthoColors.current
     val isBn = language == ArthoLanguage.BN
 
     var selectedType by remember(existingTransaction) {
@@ -131,6 +133,11 @@ fun TransactionEditorSheet(
 
     val currencyPrefix = if (currencyMode == CurrencyDisplayMode.SYMBOL) "৳ " else "BDT "
     val displayAmount = if (amountInput.isEmpty()) "0" else amountInput
+    val operators = setOf('+', '−', '×', '÷')
+    val hasOperator = remember(amountInput) { FinanceCalculator.hasMathOperator(amountInput) }
+    val previewMinor = remember(amountInput) {
+        if (hasOperator) FinanceCalculator.evaluateExpressionToMinor(amountInput) else null
+    }
 
     fun onKeyPress(key: String) {
         errorText = null
@@ -138,16 +145,39 @@ fun TransactionEditorSheet(
             "DEL" -> {
                 if (amountInput.isNotEmpty()) amountInput = amountInput.dropLast(1)
             }
+            "=" -> {
+                val evaluated = FinanceCalculator.evaluateExpressionToMinor(amountInput)
+                if (evaluated != null) {
+                    amountInput = FinanceCalculator.formatMinorForInput(evaluated)
+                } else if (hasOperator) {
+                    errorText = strings.validationAmountError
+                }
+            }
+            "+", "−", "×", "÷" -> {
+                if (amountInput.isEmpty() || amountInput == "0.") return
+                val last = amountInput.last()
+                if (last in operators) {
+                    amountInput = amountInput.dropLast(1) + key
+                } else if (amountInput.length < 27) {
+                    amountInput = amountInput.trimEnd('.') + key
+                }
+            }
             "." -> {
-                if (!amountInput.contains(".") && amountInput.length < 9) {
-                    amountInput = if (amountInput.isEmpty()) "0." else "$amountInput."
+                val currentSegment = amountInput.takeLastWhile { it !in operators }
+                if (!currentSegment.contains(".") && amountInput.length < 27) {
+                    amountInput = if (currentSegment.isEmpty()) "${amountInput}0." else "$amountInput."
                 }
             }
             else -> {
-                if (amountInput.length < 10) {
-                    val dotIdx = amountInput.indexOf('.')
-                    if (dotIdx >= 0 && amountInput.length - dotIdx > 2) return
-                    amountInput = if (amountInput == "0") key else amountInput + key
+                if (amountInput.length < 28) {
+                    val currentSegment = amountInput.takeLastWhile { it !in operators }
+                    val dotIdx = currentSegment.indexOf('.')
+                    if (dotIdx >= 0 && currentSegment.length - dotIdx > 2) return
+                    amountInput = if (currentSegment == "0") {
+                        amountInput.dropLast(1) + key
+                    } else {
+                        amountInput + key
+                    }
                 }
             }
         }
@@ -221,7 +251,7 @@ fun TransactionEditorSheet(
                                 .weight(1f)
                                 .height(44.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(if (isExpense) DeepEmerald else Color.Transparent)
+                                .background(if (isExpense) semantic.heroStart else Color.Transparent)
                                 .clickable { selectedType = TransactionType.EXPENSE }
                                 .testTag("tx_type_expense"),
                             contentAlignment = Alignment.Center
@@ -238,7 +268,7 @@ fun TransactionEditorSheet(
                                 .weight(1f)
                                 .height(44.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(if (!isExpense) DeepEmerald else Color.Transparent)
+                                .background(if (!isExpense) semantic.heroStart else Color.Transparent)
                                 .clickable { selectedType = TransactionType.INCOME }
                                 .testTag("tx_type_income"),
                             contentAlignment = Alignment.Center
@@ -265,7 +295,11 @@ fun TransactionEditorSheet(
                         text = "$currencyPrefix$displayAmount",
                         style = MaterialTheme.typography.displayMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 38.sp
+                            fontSize = when {
+                                displayAmount.length > 16 -> 26.sp
+                                displayAmount.length > 11 -> 32.sp
+                                else -> 38.sp
+                            }
                         ),
                         color = if (amountInput.isEmpty()) {
                             MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
@@ -276,6 +310,22 @@ fun TransactionEditorSheet(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("tx_amount_display")
                     )
+                    if (hasOperator && previewMinor != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.testTag("tx_calc_preview")
+                        ) {
+                            Text(
+                                text = "= ${formatMoneyMinor(previewMinor, currencyMode)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                     if (!errorText.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
@@ -411,7 +461,7 @@ fun TransactionEditorSheet(
                                             .height(48.dp)
                                             .testTag("tx_category_chip_${cat.id}"),
                                         shape = RoundedCornerShape(999.dp),
-                                        color = if (selected) DeepEmerald else MaterialTheme.colorScheme.surface
+                                        color = if (selected) semantic.heroStart else MaterialTheme.colorScheme.surface
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -498,7 +548,8 @@ fun TransactionEditorSheet(
                         .testTag("tx_note_input")
                 )
 
-                // Built-in steady numeric keypad (no system keyboard bounce!)
+                // Built-in steady numeric keypad with quick calculator operator row
+                val operatorKeys = listOf("+", "−", "×", "÷", "=")
                 val keypadRows = listOf(
                     listOf("1", "2", "3"),
                     listOf("4", "5", "6"),
@@ -506,6 +557,43 @@ fun TransactionEditorSheet(
                     listOf(".", "0", "DEL")
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        operatorKeys.forEach { op ->
+                            val isEquals = op == "="
+                            val opLabel = when (op) {
+                                "+" -> "Add"
+                                "−" -> "Subtract"
+                                "×" -> "Multiply"
+                                "÷" -> "Divide"
+                                else -> "Equals"
+                            }
+                            Surface(
+                                onClick = { onKeyPress(op) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("tx_calc_op_$opLabel"),
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isEquals) {
+                                    semantic.heroStart
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = op,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isEquals) PureWhite else MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
                     keypadRows.forEach { rowKeys ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -547,7 +635,7 @@ fun TransactionEditorSheet(
                 // Full-width dark emerald pill Save button
                 Button(
                     onClick = {
-                        val minor = FinanceCalculator.parseMajorToMinor(amountInput)
+                        val minor = FinanceCalculator.evaluateExpressionToMinor(amountInput)
                         val catId = selectedCategoryId
                         when {
                             minor == null || minor <= 0L -> errorText = strings.validationAmountError
@@ -571,7 +659,7 @@ fun TransactionEditorSheet(
                         .testTag("tx_save_btn"),
                     shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = DeepEmerald,
+                        containerColor = semantic.heroStart,
                         contentColor = PureWhite
                     )
                 ) {

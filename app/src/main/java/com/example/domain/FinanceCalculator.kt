@@ -97,6 +97,107 @@ object FinanceCalculator {
         }
     }
 
+    fun hasMathOperator(rawInput: String): Boolean =
+        rawInput.any { it == '+' || it == '-' || it == '−' || it == '*' || it == '×' || it == '/' || it == '÷' }
+
+    /**
+     * Evaluates simple arithmetic expressions (+, -, multiply, divide) with standard precedence
+     * using BigDecimal and returns the result in integer minor units (poisha).
+     * Trailing incomplete operators are ignored so live preview stays smooth while typing.
+     */
+    fun evaluateExpressionToMinor(rawInput: String): Long? {
+        val normalized = rawInput
+            .replace(",", "")
+            .replace("৳", "")
+            .replace(" ", "")
+            .replace('−', '-')
+            .replace('×', '*')
+            .replace('÷', '/')
+            .trimEnd('+', '-', '*', '/')
+        if (normalized.isEmpty()) return null
+        if (!hasMathOperator(normalized)) return parseMajorToMinor(normalized)
+
+        return try {
+            val parser = ExpressionParser(normalized)
+            val result = parser.parseExpression() ?: return null
+            if (!parser.isAtEnd()) return null
+            if (result <= BigDecimal.ZERO) return null
+            val minor = result.multiply(BigDecimal(100))
+                .setScale(0, RoundingMode.HALF_UP)
+                .longValueExact()
+            if (minor <= 0L || minor > MAX_AMOUNT_MINOR) null else minor
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private class ExpressionParser(private val input: String) {
+        private var pos = 0
+
+        fun isAtEnd(): Boolean = pos >= input.length
+
+        fun parseExpression(): BigDecimal? {
+            var left = parseTerm() ?: return null
+            while (pos < input.length) {
+                when (input[pos]) {
+                    '+' -> {
+                        pos++
+                        val right = parseTerm() ?: return null
+                        left = left.add(right)
+                    }
+                    '-' -> {
+                        pos++
+                        val right = parseTerm() ?: return null
+                        left = left.subtract(right)
+                    }
+                    else -> break
+                }
+            }
+            return left
+        }
+
+        private fun parseTerm(): BigDecimal? {
+            var left = parseNumber() ?: return null
+            while (pos < input.length) {
+                when (input[pos]) {
+                    '*' -> {
+                        pos++
+                        val right = parseNumber() ?: return null
+                        left = left.multiply(right)
+                    }
+                    '/' -> {
+                        pos++
+                        val right = parseNumber() ?: return null
+                        if (right.compareTo(BigDecimal.ZERO) == 0) return null
+                        left = left.divide(right, 6, RoundingMode.HALF_UP)
+                    }
+                    else -> break
+                }
+            }
+            return left
+        }
+
+        private fun parseNumber(): BigDecimal? {
+            val start = pos
+            var hasDot = false
+            while (pos < input.length) {
+                val ch = input[pos]
+                if (ch.isDigit()) {
+                    pos++
+                } else if (ch == '.' && !hasDot) {
+                    hasDot = true
+                    pos++
+                } else {
+                    break
+                }
+            }
+            if (pos == start) return null
+            val token = input.substring(start, pos)
+            if (token == ".") return null
+            return BigDecimal(token)
+        }
+    }
+
     fun formatMinorForInput(amountMinor: Long): String {
         val whole = amountMinor / 100L
         val poisha = kotlin.math.abs(amountMinor % 100L)
