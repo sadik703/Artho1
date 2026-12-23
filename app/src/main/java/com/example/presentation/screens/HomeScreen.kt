@@ -32,7 +32,9 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -67,20 +69,18 @@ import com.example.R
 import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.formatMoneyMinor
 import com.example.core.localization.formatMonthYear
-import com.example.core.localization.formatShortMonth
 import com.example.core.localization.resolveCategoryLabel
 import com.example.data.local.TransactionEntity
+import com.example.data.remote.AppUpdateInfo
 import com.example.data.remote.GoogleAuthHelper
 import com.example.domain.model.TransactionType
 import com.example.presentation.ArthoUiState
 import com.example.presentation.components.EmptyStateCard
 import com.example.presentation.components.GoogleSignInButton
+import com.example.presentation.components.HomeHeroSliderCard
 import com.example.presentation.components.TransactionRowCard
 import com.example.ui.theme.ChampagneGold
-import com.example.ui.theme.DeepEmerald
 import com.example.ui.theme.LocalArthoColors
-import com.example.ui.theme.PureWhite
-import com.example.ui.theme.SoftMint
 import java.util.Calendar
 
 @Composable
@@ -96,6 +96,10 @@ fun HomeScreen(
     onViewInsights: () -> Unit = {},
     onAuthSuccess: () -> Unit = {},
     onAuthError: (String) -> Unit = {},
+    availableUpdate: AppUpdateInfo? = null,
+    onDownloadUpdate: (String) -> Unit = {},
+    onDismissUpdate: (String) -> Unit = {},
+    onSelectHomeHeroTab: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalArthoStrings.current
@@ -106,6 +110,7 @@ fun HomeScreen(
     var isSigningIn by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
     var hideSignInPrompt by remember { mutableStateOf(false) }
+    var activeHeroPage by remember { mutableStateOf(0) }
 
     val currencyMode = uiState.preferences.currencyDisplayMode
     val language = uiState.preferences.language
@@ -248,125 +253,129 @@ fun HomeScreen(
                 }
             }
 
-            // Dark emerald hero Net Cash Flow card matching ARTHO_Home_a272a66e.png
-            item {
-                val netFlow = uiState.monthlyTotals.netCashFlowMinor
-                val income = uiState.monthlyTotals.incomeMinor
-                val expense = uiState.monthlyTotals.expenseMinor
-                val spendRatio = when {
-                    income > 0L -> (expense.toFloat() / income.toFloat()).coerceIn(0f, 1f)
-                    expense > 0L -> 1f
-                    else -> 0f
-                }
-                val isHealthy = netFlow >= 0L
-                val statusLabel = when {
-                    income == 0L && expense == 0L -> if (language == com.example.domain.model.ArthoLanguage.BN) "কোনো তথ্য নেই" else "No entries yet"
-                    isHealthy -> if (language == com.example.domain.model.ArthoLanguage.BN) "ঠিক আছে" else "On track"
-                    else -> if (language == com.example.domain.model.ArthoLanguage.BN) "খরচ বেশি" else "Over income"
-                }
-                val cal = Calendar.getInstance()
-                val isCurrentMonth = cal.get(Calendar.YEAR) == uiState.selectedYear &&
-                    cal.get(Calendar.MONTH) == uiState.selectedMonthZeroBased
-                val shortM = formatShortMonth(uiState.selectedMonthZeroBased, language)
-                val maxDay = Calendar.getInstance().apply {
-                    set(Calendar.YEAR, uiState.selectedYear)
-                    set(Calendar.MONTH, uiState.selectedMonthZeroBased)
-                    set(Calendar.DAY_OF_MONTH, 1)
-                }.getActualMaximum(Calendar.DAY_OF_MONTH)
-                val dateRangeLabel = "$shortM 1 – ${if (isCurrentMonth) cal.get(Calendar.DAY_OF_MONTH) else maxDay}"
-
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = DeepEmerald
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(22.dp)
+            // Dismissible in-app update banner when a newer GitHub APK release is available
+            if (availableUpdate != null) {
+                item(key = "home_update_banner") {
+                    AnimatedVisibility(
+                        visible = true,
+                        enter = fadeIn() + scaleIn(initialScale = 0.96f),
+                        exit = fadeOut() + scaleOut(targetScale = 0.96f)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_update_banner"),
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
                         ) {
-                            Text(
-                                text = strings.netCashFlow,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = SoftMint.copy(alpha = 0.85f)
-                            )
-                            Surface(
-                                onClick = onViewInsights,
-                                shape = RoundedCornerShape(999.dp),
-                                color = PureWhite.copy(alpha = 0.14f),
-                                modifier = Modifier.testTag("home_open_graph_btn")
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.ShowChart,
-                                        contentDescription = strings.cashFlowTrendTitle,
-                                        tint = ChampagneGold,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = strings.viewGraphCta,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = PureWhite
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(MaterialTheme.colorScheme.primary),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SystemUpdate,
+                                            contentDescription = strings.updateAvailableTitle,
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = strings.updateAvailableTitle,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = ChampagneGold.copy(alpha = 0.28f)
+                                            ) {
+                                                Text(
+                                                    text = availableUpdate.versionTag,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = availableUpdate.releaseNotes.ifBlank { strings.updateAvailableDesc },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(
+                                        onClick = { onDismissUpdate(availableUpdate.versionTag) },
+                                        modifier = Modifier.testTag("home_update_later_btn")
+                                    ) {
+                                        Text(
+                                            text = strings.updateLaterCta,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Button(
+                                        onClick = { onDownloadUpdate(availableUpdate.downloadUrl) },
+                                        shape = RoundedCornerShape(999.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary
+                                        ),
+                                        modifier = Modifier.testTag("home_update_now_btn")
+                                    ) {
+                                        Text(
+                                            text = strings.updateNowCta,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = formatMoneyMinor(netFlow, currencyMode, explicitPlusMinus = netFlow < 0),
-                            style = MaterialTheme.typography.displaySmall.copy(
-                                fontWeight = FontWeight.ExtraBold
-                            ),
-                            color = PureWhite,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = strings.cashFlowHelper,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SoftMint.copy(alpha = 0.72f)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        LinearProgressIndicator(
-                            progress = { spendRatio },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(999.dp)),
-                            color = if (isHealthy) ChampagneGold else semantic.expenseText,
-                            trackColor = PureWhite.copy(alpha = 0.16f)
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = dateRangeLabel,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SoftMint.copy(alpha = 0.78f)
-                            )
-                            Text(
-                                text = statusLabel,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = ChampagneGold
-                            )
-                        }
                     }
                 }
+            }
+
+            // Swipeable emerald hero card: Cash Flow <-> Budget Remaining
+            item(key = "home_hero_slider") {
+                HomeHeroSliderCard(
+                    uiState = uiState,
+                    preferredHeroTab = uiState.preferences.homeHeroTab,
+                    onSelectHeroTab = onSelectHomeHeroTab,
+                    onActivePageChanged = { activeHeroPage = it },
+                    onViewInsights = onViewInsights,
+                    onViewBudgets = onViewBudgets
+                )
             }
 
             // Side-by-side white Income & Expenses cards
@@ -507,102 +516,7 @@ fun HomeScreen(
                 }
             }
 
-            // Budgets grouped card
-            if (uiState.budgets.isNotEmpty()) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = strings.navBudgets,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                            TextButton(onClick = onViewBudgets) {
-                                Text(
-                                    text = if (language == com.example.domain.model.ArthoLanguage.BN) "সব দেখুন" else "View all",
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                uiState.budgets.take(3).forEach { budget ->
-                                    val isWeekly = budget.period == com.example.domain.BudgetPeriod.WEEKLY
-                                    val periodTag = if (isWeekly) {
-                                        if (language == com.example.domain.model.ArthoLanguage.BN) "সাপ্তাহিক" else "Weekly"
-                                    } else {
-                                        if (language == com.example.domain.model.ArthoLanguage.BN) "মাসিক" else "Monthly"
-                                    }
-                                    val title = if (budget.category == null) {
-                                        if (isWeekly) {
-                                            if (language == com.example.domain.model.ArthoLanguage.BN) "মোট সাপ্তাহিক বাজেট" else "Overall Weekly Budget"
-                                        } else {
-                                            strings.overallMonthlyBudget
-                                        }
-                                    } else {
-                                        "${resolveCategoryLabel(budget.category, strings)} · $periodTag"
-                                    }
-                                    val barColor = when {
-                                        budget.computation.isOverBudget -> semantic.expenseText
-                                        budget.computation.isWarning -> ChampagneGold
-                                        else -> MaterialTheme.colorScheme.primary
-                                    }
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable(onClick = onViewBudgets)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = title,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = "${formatMoneyMinor(budget.computation.usedMinor, currencyMode)} / ${formatMoneyMinor(budget.entity.amountMinor, currencyMode)}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        LinearProgressIndicator(
-                                            progress = { budget.computation.progressFraction },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(8.dp)
-                                                .clip(RoundedCornerShape(999.dp)),
-                                            color = barColor,
-                                            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Recent transactions section
+            // Recent transactions section (moved right up beneath Income/Expense now that Budget Remaining lives in the hero slider)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -656,7 +570,7 @@ fun HomeScreen(
             pickFeaturedBudget(uiState.budgets)
         }
         AnimatedVisibility(
-            visible = featuredBudget != null,
+            visible = featuredBudget != null && activeHeroPage == 0,
             enter = fadeIn() + scaleIn(initialScale = 0.88f),
             exit = fadeOut() + scaleOut(targetScale = 0.88f),
             modifier = Modifier

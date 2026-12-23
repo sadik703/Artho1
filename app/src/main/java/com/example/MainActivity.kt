@@ -1,13 +1,16 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.core.notifications.BudgetAlertNotifier
 import com.example.data.local.ArthoDatabase
 import com.example.data.local.UserPreferencesRepository
 import com.example.data.remote.CloudSyncEngine
@@ -16,9 +19,12 @@ import com.example.presentation.ArthoApp
 import com.example.presentation.ArthoViewModel
 
 class MainActivity : ComponentActivity() {
+    private val openBudgetsSignal = mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleOpenTabIntent(intent)
         setContent {
             val viewModel: ArthoViewModel = viewModel(
                 factory = viewModelFactory {
@@ -34,7 +40,23 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             )
-            ArthoApp(viewModel = viewModel)
+            ArthoApp(
+                viewModel = viewModel,
+                openBudgetsSignal = openBudgetsSignal.intValue
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOpenTabIntent(intent)
+    }
+
+    private fun handleOpenTabIntent(intent: Intent?) {
+        if (intent?.getStringExtra(BudgetAlertNotifier.EXTRA_OPEN_TAB) == BudgetAlertNotifier.TAB_BUDGETS) {
+            openBudgetsSignal.intValue += 1
+            intent.removeExtra(BudgetAlertNotifier.EXTRA_OPEN_TAB)
         }
     }
 }

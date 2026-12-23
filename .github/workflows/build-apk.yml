@@ -138,13 +138,60 @@ jobs:
           fi
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        run: |
+          ./gradlew :app:assembleDebug \
+            -PversionCode="${{ github.run_number }}" \
+            -PversionName="1.0.${{ github.run_number }}" \
+            -PgithubRepo="${{ github.repository }}" \
+            --no-daemon --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v6
         with:
           name: ARTHO-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Prepare release keystore (for Samsung Galaxy Store)
+        id: release_key
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$RELEASE_STORE_PASSWORD" ] && [ -n "$RELEASE_KEY_PASSWORD" ]; then
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > my-upload-key.jks
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "### Release Signing Certificate (Add SHA-1 to Firebase!)" >> "$GITHUB_STEP_SUMMARY"
+            keytool -list -v -keystore my-upload-key.jks -alias upload -storepass "$RELEASE_STORE_PASSWORD" -keypass "$RELEASE_KEY_PASSWORD" 2>/dev/null \
+              | awk '/SHA1:|SHA-1:|SHA256:|SHA-256:/{print "- " $0}' >> "$GITHUB_STEP_SUMMARY" || true
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Release keystore secrets not set yet; built debug APK only."
+          fi
+
+      - name: Build Release APK & AAB (Samsung Galaxy Store)
+        if: steps.release_key.outputs.available == 'true'
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleRelease :app:bundleRelease \
+            -PversionCode="${{ github.run_number }}" \
+            -PversionName="1.0.${{ github.run_number }}" \
+            -PgithubRepo="${{ github.repository }}" \
+            --no-daemon --stacktrace
+
+      - name: Upload Release APK & AAB artifacts
+        if: steps.release_key.outputs.available == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: ARTHO-release-store-files
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 30
 
@@ -159,6 +206,14 @@ jobs:
             --title "Artho-অর্থ ($TAG)" \
             --notes "Tap **Artho-latest.apk** below to download and install on Android (Android 7.0+)."
           gh release upload "$TAG" Artho-latest.apk
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            cp app/build/outputs/apk/release/app-release.apk Artho-release.apk
+            gh release upload "$TAG" Artho-release.apk
+          fi
+          if [ -f app/build/outputs/bundle/release/app-release.aab ]; then
+            cp app/build/outputs/bundle/release/app-release.aab Artho-release.aab
+            gh release upload "$TAG" Artho-release.aab
+          fi
           gh release edit "$TAG" --draft=false --latest
           DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/latest/download/Artho-latest.apk"
           RELEASE_PAGE="https://github.com/${{ github.repository }}/releases/latest"
@@ -169,3 +224,4 @@ jobs:
             echo "- Release page: ${RELEASE_PAGE}"
             echo "- Release tag: ${TAG}"
           } >> "$GITHUB_STEP_SUMMARY"
+

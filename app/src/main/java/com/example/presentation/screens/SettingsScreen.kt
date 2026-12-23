@@ -38,8 +38,10 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,6 +55,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -77,9 +80,11 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.BuildConfig
 import com.example.R
 import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.syncStateLabel
+import com.example.data.remote.AppUpdateInfo
 import com.example.data.remote.GoogleAuthHelper
 import com.example.domain.model.ArthoLanguage
 import com.example.domain.model.CurrencyDisplayMode
@@ -112,6 +117,11 @@ fun SettingsScreen(
     onRestoreJsonBackup: () -> Unit,
     onClearLocalData: () -> Unit,
     onReplayOnboarding: () -> Unit,
+    availableUpdate: AppUpdateInfo? = null,
+    isCheckingUpdate: Boolean = false,
+    onCheckForUpdates: () -> Unit = {},
+    onDownloadUpdate: (String) -> Unit = {},
+    onToggleBudgetAlerts: (Boolean) -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     BackHandler(onBack = onBack)
@@ -125,6 +135,7 @@ fun SettingsScreen(
     var isSigningIn by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
     var confirmDeleteCloud by remember { mutableStateOf(false) }
     var confirmClearLocal by remember { mutableStateOf(false) }
 
@@ -514,6 +525,56 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+
+                            HairlineDivider()
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onToggleBudgetAlerts(!uiState.preferences.budgetAlertsEnabled)
+                                    }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.NotificationsActive,
+                                        contentDescription = strings.budgetAlertsTitle,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = strings.budgetAlertsTitle,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = strings.budgetAlertsSubtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Switch(
+                                    checked = uiState.preferences.budgetAlertsEnabled,
+                                    onCheckedChange = onToggleBudgetAlerts,
+                                    modifier = Modifier.testTag("settings_budget_alerts_switch")
+                                )
+                            }
                         }
                     }
                 }
@@ -625,6 +686,40 @@ fun SettingsScreen(
                                 .padding(horizontal = 16.dp, vertical = 4.dp)
                         ) {
                             SettingsActionRow(
+                                icon = Icons.Rounded.SystemUpdate,
+                                iconBg = if (availableUpdate != null) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                iconTint = if (availableUpdate != null) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                title = strings.checkForUpdates,
+                                subtitle = when {
+                                    isCheckingUpdate -> strings.checkingForUpdates
+                                    availableUpdate != null -> "${strings.updateAvailableTitle} · ${availableUpdate.versionTag}"
+                                    else -> if (isBn) "সংস্করণ ${BuildConfig.VERSION_NAME}" else "Version ${BuildConfig.VERSION_NAME}"
+                                },
+                                trailingBadge = if (availableUpdate != null && !isCheckingUpdate) {
+                                    strings.updateNowCta
+                                } else null,
+                                showChevron = !isCheckingUpdate,
+                                modifier = Modifier
+                                    .clickable(enabled = !isCheckingUpdate) {
+                                        if (availableUpdate != null) {
+                                            showUpdateDialog = true
+                                        } else {
+                                            onCheckForUpdates()
+                                        }
+                                    }
+                                    .padding(vertical = 13.dp)
+                                    .testTag("settings_check_updates_row")
+                            )
+                            HairlineDivider()
+                            SettingsActionRow(
                                 icon = Icons.Rounded.HelpOutline,
                                 iconBg = MaterialTheme.colorScheme.surfaceVariant,
                                 iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -713,9 +808,9 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (isBn) {
-                                "${strings.appTitle} 1.0 · আপনার অর্থ বুঝুন।"
+                                "${strings.appTitle} ${BuildConfig.VERSION_NAME} · আপনার অর্থ বুঝুন।"
                             } else {
-                                "${strings.appTitle} 1.0 · Understand your money."
+                                "${strings.appTitle} ${BuildConfig.VERSION_NAME} · Understand your money."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -747,6 +842,36 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = { showPrivacyDialog = false }) {
                     Text(strings.save)
+                }
+            }
+        )
+    }
+
+    if (showUpdateDialog && availableUpdate != null) {
+        AlertDialog(
+            onDismissRequest = { showUpdateDialog = false },
+            title = { Text("${strings.updateAvailableTitle} (${availableUpdate.versionTag})") },
+            text = {
+                Text(
+                    text = availableUpdate.releaseNotes.ifBlank { strings.updateAvailableDesc },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showUpdateDialog = false
+                        onDownloadUpdate(availableUpdate.downloadUrl)
+                    },
+                    modifier = Modifier.testTag("settings_update_download_btn")
+                ) {
+                    Text(strings.updateNowCta)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUpdateDialog = false }) {
+                    Text(strings.updateLaterCta)
                 }
             }
         )

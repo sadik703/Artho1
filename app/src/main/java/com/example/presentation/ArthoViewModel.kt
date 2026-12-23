@@ -9,6 +9,9 @@ import com.example.data.local.SavingsGoalEntity
 import com.example.data.local.TransactionEntity
 import com.example.data.local.UserPreferences
 import com.example.data.local.UserPreferencesRepository
+import com.example.data.remote.AppUpdateChecker
+import com.example.data.remote.AppUpdateInfo
+import com.example.data.remote.UpdateCheckResult
 import com.example.data.repository.ArthoRepository
 import com.example.domain.BudgetComputation
 import com.example.domain.CategoryBreakdownItem
@@ -108,6 +111,12 @@ class ArthoViewModel(
 
     private val _snackbarFlow = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarFlow
+
+    private val _availableUpdateFlow = MutableStateFlow<AppUpdateInfo?>(null)
+    val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdateFlow
+
+    private val _isCheckingUpdateFlow = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdateFlow
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -370,6 +379,24 @@ class ArthoViewModel(
         }
     }
 
+    fun setHomeHeroTab(tab: Int) {
+        viewModelScope.launch {
+            prefsRepo.setHomeHeroTab(tab)
+        }
+    }
+
+    fun setBudgetAlertsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setBudgetAlertsEnabled(enabled)
+        }
+    }
+
+    fun setNotifiedBudgetAlertKeys(keys: Set<String>) {
+        viewModelScope.launch {
+            prefsRepo.setNotifiedBudgetAlertKeys(keys)
+        }
+    }
+
     fun onAuthStateChanged(user: FirebaseUser?) {
         val previousUid = authUidFlow.value
         authUidFlow.value = user?.uid
@@ -573,6 +600,57 @@ class ArthoViewModel(
             } else {
                 _snackbarFlow.value = errorMsg
             }
+        }
+    }
+
+    fun checkForUpdates(
+        manual: Boolean = false,
+        upToDateMsg: String = "",
+        errorMsg: String = "",
+        notConfiguredMsg: String = ""
+    ) {
+        if (_isCheckingUpdateFlow.value) return
+        val prefs = uiState.value.preferences
+        val now = System.currentTimeMillis()
+        if (!manual && (now - prefs.lastUpdateCheckMillis) < AppUpdateChecker.AUTO_CHECK_INTERVAL_MS) {
+            return
+        }
+
+        viewModelScope.launch {
+            _isCheckingUpdateFlow.value = true
+            try {
+                when (val result = AppUpdateChecker.checkLatestRelease()) {
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        _availableUpdateFlow.value = result.info
+                        prefsRepo.setLastUpdateCheckMillis(now)
+                    }
+                    UpdateCheckResult.UpToDate -> {
+                        _availableUpdateFlow.value = null
+                        prefsRepo.setLastUpdateCheckMillis(now)
+                        if (manual && upToDateMsg.isNotBlank()) {
+                            _snackbarFlow.value = upToDateMsg
+                        }
+                    }
+                    UpdateCheckResult.NotConfigured -> {
+                        if (manual && notConfiguredMsg.isNotBlank()) {
+                            _snackbarFlow.value = notConfiguredMsg
+                        }
+                    }
+                    is UpdateCheckResult.Error -> {
+                        if (manual && errorMsg.isNotBlank()) {
+                            _snackbarFlow.value = errorMsg
+                        }
+                    }
+                }
+            } finally {
+                _isCheckingUpdateFlow.value = false
+            }
+        }
+    }
+
+    fun dismissUpdateBanner(versionTag: String) {
+        viewModelScope.launch {
+            prefsRepo.setDismissedUpdateVersion(versionTag)
         }
     }
 }

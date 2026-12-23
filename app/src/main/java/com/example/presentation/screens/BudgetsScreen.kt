@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -102,6 +103,7 @@ fun BudgetsScreen(
         period: BudgetPeriod
     ) -> Unit,
     onDeleteBudget: (String) -> Unit,
+    onEnableBudgetAlerts: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalArthoStrings.current
@@ -396,6 +398,48 @@ fun BudgetsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (isHeroOver) ChampagneGold else SoftMint.copy(alpha = 0.92f),
                                     fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (activeBudgets.isNotEmpty() && !uiState.preferences.budgetAlertsEnabled) {
+                item(key = "budget_alerts_prompt") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsActive,
+                                contentDescription = strings.budgetAlertsTitle,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = strings.budgetAlertsBannerTitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = onEnableBudgetAlerts,
+                                modifier = Modifier.testTag("budgets_enable_alerts_btn")
+                            ) {
+                                Text(
+                                    text = strings.budgetAlertsEnableCta,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }

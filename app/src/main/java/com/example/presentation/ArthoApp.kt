@@ -1,7 +1,9 @@
 package com.example.presentation
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -72,7 +74,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.resolveCategoryLabel
 import com.example.core.localization.stringsForLanguage
+import com.example.core.notifications.BudgetAlertNotifier
 import com.example.data.local.TransactionEntity
+import com.example.data.remote.AppUpdateChecker
 import com.example.data.remote.GoogleAuthHelper
 import com.example.data.remote.authStateFlow
 import com.example.domain.FinanceCalculator
@@ -110,9 +114,14 @@ private data class NavTabMeta(
 )
 
 @Composable
-fun ArthoApp(viewModel: ArthoViewModel) {
+fun ArthoApp(
+    viewModel: ArthoViewModel,
+    openBudgetsSignal: Int = 0
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
+    val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
+    val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -150,6 +159,7 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                 onAuthSuccess = { viewModel.onAuthStateChanged(Firebase.auth.currentUser) },
                 onUnauthenticated = { /* Stay in local-only mode seamlessly */ }
             )
+            viewModel.checkForUpdates(manual = false)
         }
     }
 
@@ -168,6 +178,70 @@ fun ArthoApp(viewModel: ArthoViewModel) {
     var showQuickAddSheet by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var txCategoryFilterId by remember { mutableStateOf<String?>(null) }
+
+    // Jump straight to Budgets when a budget alert notification is tapped
+    LaunchedEffect(openBudgetsSignal) {
+        if (openBudgetsSignal > 0) {
+            showSettings = false
+            showCategories = false
+            selectedDetailTx = null
+            activeTab = ArthoTab.BUDGETS
+        }
+    }
+
+    // Runtime notification permission flow for Android 13+ Smart Budget Alerts
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            BudgetAlertNotifier.ensureChannel(context, strings)
+            viewModel.setBudgetAlertsEnabled(true)
+            viewModel.showMessage(strings.budgetAlertsEnabledMsg)
+        } else {
+            viewModel.setBudgetAlertsEnabled(false)
+            viewModel.showMessage(strings.budgetAlertsDeniedMsg)
+        }
+    }
+
+    fun toggleBudgetAlerts(enabled: Boolean) {
+        if (!enabled) {
+            viewModel.setBudgetAlertsEnabled(false)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !BudgetAlertNotifier.hasNotificationPermission(context)
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            BudgetAlertNotifier.ensureChannel(context, strings)
+            viewModel.setBudgetAlertsEnabled(true)
+            viewModel.showMessage(strings.budgetAlertsEnabledMsg)
+        }
+    }
+
+    // Evaluate budget thresholds gently whenever budgets or spending change
+    LaunchedEffect(
+        uiState.isReady,
+        uiState.preferences.budgetAlertsEnabled,
+        uiState.budgets,
+        uiState.preferences.language,
+        uiState.preferences.currencyDisplayMode
+    ) {
+        if (uiState.isReady && uiState.preferences.budgetAlertsEnabled) {
+            val currentKeys = uiState.preferences.notifiedBudgetAlertKeys
+            val updatedKeys = BudgetAlertNotifier.evaluateAndNotify(
+                context = context,
+                budgets = uiState.budgets,
+                alreadyNotifiedKeys = currentKeys,
+                currencyMode = uiState.preferences.currencyDisplayMode,
+                language = uiState.preferences.language,
+                strings = strings
+            )
+            if (updatedKeys != currentKeys) {
+                viewModel.setNotifiedBudgetAlertKeys(updatedKeys)
+            }
+        }
+    }
 
     // SAF document picker for restoring JSON backup (zero storage permissions!)
     val restoreLauncher = rememberLauncherForActivityResult(
@@ -318,6 +392,20 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                         showSettings = false
                         viewModel.setOnboardingCompleted(false)
                     },
+                    availableUpdate = availableUpdate,
+                    isCheckingUpdate = isCheckingUpdate,
+                    onCheckForUpdates = {
+                        viewModel.checkForUpdates(
+                            manual = true,
+                            upToDateMsg = strings.upToDateMsg,
+                            errorMsg = strings.updateCheckErrorMsg,
+                            notConfiguredMsg = strings.updateNotConfiguredMsg
+                        )
+                    },
+                    onDownloadUpdate = { url ->
+                        AppUpdateChecker.openDownloadUrl(context, url)
+                    },
+                    onToggleBudgetAlerts = ::toggleBudgetAlerts,
                     snackbarHostState = snackbarHostState
                 )
                 return@ArthoTheme
@@ -459,7 +547,17 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                                     onAuthSuccess = {
                                         viewModel.onAuthStateChanged(Firebase.auth.currentUser)
                                     },
-                                    onAuthError = { msg -> viewModel.showMessage(msg) }
+                                    onAuthError = { msg -> viewModel.showMessage(msg) },
+                                    availableUpdate = availableUpdate?.takeIf {
+                                        it.versionTag != uiState.preferences.dismissedUpdateVersion
+                                    },
+                                    onDownloadUpdate = { url ->
+                                        AppUpdateChecker.openDownloadUrl(context, url)
+                                    },
+                                    onDismissUpdate = { tag ->
+                                        viewModel.dismissUpdateBanner(tag)
+                                    },
+                                    onSelectHomeHeroTab = viewModel::setHomeHeroTab
                                 )
 
                                 ArthoTab.TRANSACTIONS -> TransactionsScreen(
@@ -482,7 +580,8 @@ fun ArthoApp(viewModel: ArthoViewModel) {
                                     onPrevMonth = viewModel::prevMonth,
                                     onNextMonth = viewModel::nextMonth,
                                     onSaveBudget = viewModel::saveBudget,
-                                    onDeleteBudget = viewModel::deleteBudget
+                                    onDeleteBudget = viewModel::deleteBudget,
+                                    onEnableBudgetAlerts = { toggleBudgetAlerts(true) }
                                 )
 
                                 ArthoTab.GOALS -> GoalsScreen(
@@ -531,35 +630,48 @@ private fun ArthoBottomBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(58.dp),
+                    .height(68.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 tabs.forEach { item ->
                     val selected = activeTab == item.tab
+                    val label = labelFor(item.tab)
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
                             .clickable { onSelectTab(item.tab) }
+                            .padding(vertical = 8.dp)
                             .testTag(item.testTag),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Top
+                        verticalArrangement = Arrangement.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .padding(top = 6.dp)
-                                .width(22.dp)
-                                .height(4.dp)
+                                .width(52.dp)
+                                .height(30.dp)
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
-                                    if (selected) MaterialTheme.colorScheme.primary
+                                    if (selected) MaterialTheme.colorScheme.primaryContainer
                                     else Color.Transparent
-                                )
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = label,
+                                tint = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.width(22.dp).height(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = labelFor(item.tab),
+                            text = label,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = if (selected) {
@@ -569,7 +681,7 @@ private fun ArthoBottomBar(
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(bottom = 14.dp, start = 2.dp, end = 2.dp)
+                            modifier = Modifier.padding(horizontal = 2.dp)
                         )
                     }
                 }

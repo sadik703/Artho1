@@ -16,8 +16,16 @@ android {
     applicationId = "com.aistudio.artho.k7m9px"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    val ciVersionCode = (project.findProperty("versionCode") as? String)?.toIntOrNull()
+    val ciVersionName = (project.findProperty("versionName") as? String)?.takeIf { it.isNotBlank() }
+    val ciGithubRepo = (project.findProperty("githubRepo") as? String)
+      ?.trim()
+      ?.replace("\"", "")
+      .orEmpty()
+
+    versionCode = ciVersionCode ?: 1
+    versionName = ciVersionName ?: "1.0"
+    buildConfigField("String", "GITHUB_REPO", "\"$ciGithubRepo\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

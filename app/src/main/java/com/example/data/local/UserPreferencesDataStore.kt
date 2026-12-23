@@ -5,8 +5,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.ArthoLanguage
 import com.example.domain.model.CurrencyDisplayMode
@@ -22,7 +24,12 @@ data class UserPreferences(
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val onboardingCompleted: Boolean = false,
     val lastSyncMillis: Long = 0L,
-    val cloudSyncEnabled: Boolean = true
+    val cloudSyncEnabled: Boolean = true,
+    val dismissedUpdateVersion: String = "",
+    val lastUpdateCheckMillis: Long = 0L,
+    val homeHeroTab: Int = -1,
+    val budgetAlertsEnabled: Boolean = false,
+    val notifiedBudgetAlertKeys: Set<String> = emptySet()
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -34,6 +41,11 @@ class UserPreferencesRepository(private val context: Context) {
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         val LAST_SYNC_MILLIS = longPreferencesKey("last_sync_millis")
         val CLOUD_SYNC_ENABLED = booleanPreferencesKey("cloud_sync_enabled")
+        val DISMISSED_UPDATE_VERSION = stringPreferencesKey("dismissed_update_version")
+        val LAST_UPDATE_CHECK_MILLIS = longPreferencesKey("last_update_check_millis")
+        val HOME_HERO_TAB = intPreferencesKey("home_hero_tab")
+        val BUDGET_ALERTS_ENABLED = booleanPreferencesKey("budget_alerts_enabled")
+        val NOTIFIED_BUDGET_ALERT_KEYS = stringSetPreferencesKey("notified_budget_alert_keys")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.arthoDataStore.data.map { prefs ->
@@ -43,7 +55,12 @@ class UserPreferencesRepository(private val context: Context) {
             themePreference = ThemePreference.fromCode(prefs[Keys.THEME_MODE]),
             onboardingCompleted = prefs[Keys.ONBOARDING_DONE] ?: false,
             lastSyncMillis = prefs[Keys.LAST_SYNC_MILLIS] ?: 0L,
-            cloudSyncEnabled = prefs[Keys.CLOUD_SYNC_ENABLED] ?: true
+            cloudSyncEnabled = prefs[Keys.CLOUD_SYNC_ENABLED] ?: true,
+            dismissedUpdateVersion = prefs[Keys.DISMISSED_UPDATE_VERSION].orEmpty(),
+            lastUpdateCheckMillis = prefs[Keys.LAST_UPDATE_CHECK_MILLIS] ?: 0L,
+            homeHeroTab = prefs[Keys.HOME_HERO_TAB] ?: -1,
+            budgetAlertsEnabled = prefs[Keys.BUDGET_ALERTS_ENABLED] ?: false,
+            notifiedBudgetAlertKeys = prefs[Keys.NOTIFIED_BUDGET_ALERT_KEYS].orEmpty()
         )
     }
 
@@ -69,5 +86,25 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setCloudSyncEnabled(enabled: Boolean) {
         context.arthoDataStore.edit { it[Keys.CLOUD_SYNC_ENABLED] = enabled }
+    }
+
+    suspend fun setDismissedUpdateVersion(versionTag: String) {
+        context.arthoDataStore.edit { it[Keys.DISMISSED_UPDATE_VERSION] = versionTag }
+    }
+
+    suspend fun setLastUpdateCheckMillis(millis: Long) {
+        context.arthoDataStore.edit { it[Keys.LAST_UPDATE_CHECK_MILLIS] = millis }
+    }
+
+    suspend fun setHomeHeroTab(tab: Int) {
+        context.arthoDataStore.edit { it[Keys.HOME_HERO_TAB] = tab.coerceIn(0, 1) }
+    }
+
+    suspend fun setBudgetAlertsEnabled(enabled: Boolean) {
+        context.arthoDataStore.edit { it[Keys.BUDGET_ALERTS_ENABLED] = enabled }
+    }
+
+    suspend fun setNotifiedBudgetAlertKeys(keys: Set<String>) {
+        context.arthoDataStore.edit { it[Keys.NOTIFIED_BUDGET_ALERT_KEYS] = keys }
     }
 }
