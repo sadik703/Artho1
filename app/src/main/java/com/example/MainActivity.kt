@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.core.notifications.BudgetAlertNotifier
+import com.example.core.notifications.DailyReminderScheduler
 import com.example.data.local.ArthoDatabase
 import com.example.data.local.UserPreferencesRepository
 import com.example.data.remote.CloudSyncEngine
@@ -20,6 +21,7 @@ import com.example.presentation.ArthoViewModel
 
 class MainActivity : ComponentActivity() {
     private val openBudgetsSignal = mutableIntStateOf(0)
+    private val openQuickAddSignal = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,7 +44,8 @@ class MainActivity : ComponentActivity() {
             )
             ArthoApp(
                 viewModel = viewModel,
-                openBudgetsSignal = openBudgetsSignal.intValue
+                openBudgetsSignal = openBudgetsSignal.intValue,
+                openQuickAddSignal = openQuickAddSignal.intValue
             )
         }
     }
@@ -57,6 +60,10 @@ class MainActivity : ComponentActivity() {
         if (intent?.getStringExtra(BudgetAlertNotifier.EXTRA_OPEN_TAB) == BudgetAlertNotifier.TAB_BUDGETS) {
             openBudgetsSignal.intValue += 1
             intent.removeExtra(BudgetAlertNotifier.EXTRA_OPEN_TAB)
+        }
+        if (intent?.getBooleanExtra(DailyReminderScheduler.EXTRA_OPEN_QUICK_ADD, false) == true) {
+            openQuickAddSignal.intValue += 1
+            intent.removeExtra(DailyReminderScheduler.EXTRA_OPEN_QUICK_ADD)
         }
     }
 }

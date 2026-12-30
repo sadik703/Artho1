@@ -53,6 +53,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +92,8 @@ fun GoalsScreen(
     onContribute: (goalId: String, amountMinor: Long, note: String) -> Unit,
     onWithdraw: (goalId: String, amountMinor: Long, note: String) -> Unit = { _, _, _ -> },
     onDeleteGoal: (String) -> Unit,
+    addGoalOrPocketSignal: Int = 0,
+    onAddSignalConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalArthoStrings.current
@@ -113,6 +116,20 @@ fun GoalsScreen(
 
     var moveMoneyTarget by remember { mutableStateOf<Pair<GoalUiItem, Boolean>?>(null) } // (item, isWithdraw)
     var confirmDeleteGoalId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(addGoalOrPocketSignal) {
+        if (addGoalOrPocketSignal > 0) {
+            if (activeTab == 0) {
+                editingGoal = null
+                showGoalEditor = true
+            } else {
+                editingPocket = null
+                initialPocketKind = null
+                showPocketEditor = true
+            }
+            onAddSignalConsumed()
+        }
+    }
 
     val targetGoals = remember(uiState.goals) {
         uiState.goals.filterNot { FinanceCalculator.isSavingsPocket(it.entity.iconKey) }
@@ -143,65 +160,17 @@ fun GoalsScreen(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header: Goals & Savings + context-aware New Goal / New Pocket button
+            // Header: Goals & Savings (creation handled by context-aware bottom + button)
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (isBn) "লক্ষ্য ও সঞ্চয়" else "Goals & Savings",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Surface(
-                        onClick = {
-                            if (activeTab == 0) {
-                                editingGoal = null
-                                showGoalEditor = true
-                            } else {
-                                editingPocket = null
-                                initialPocketKind = null
-                                showPocketEditor = true
-                            }
-                        },
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag(if (activeTab == 0) "add_goal_btn" else "add_pocket_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Add,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (activeTab == 0) {
-                                    strings.addGoal
-                                } else {
-                                    if (isBn) "নতুন পকেট" else "New Pocket"
-                                },
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = if (isBn) "লক্ষ্য ও সঞ্চয়" else "Goals & Savings",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             // Segmented pill toggle matching Expense | Income in TransactionEditorSheet

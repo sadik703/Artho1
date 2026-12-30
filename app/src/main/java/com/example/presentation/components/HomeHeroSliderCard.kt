@@ -24,9 +24,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -79,6 +82,8 @@ fun HomeHeroSliderCard(
     onActivePageChanged: (Int) -> Unit,
     onViewInsights: () -> Unit,
     onViewBudgets: () -> Unit,
+    hideAmounts: Boolean = false,
+    onToggleHideAmounts: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalArthoStrings.current
@@ -251,10 +256,16 @@ fun HomeHeroSliderCard(
                     contentAlignment = Alignment.TopStart
                 ) {
                     if (page == 0) {
-                        CashFlowHeroContent(uiState = uiState)
+                        CashFlowHeroContent(
+                            uiState = uiState,
+                            hideAmounts = hideAmounts,
+                            onToggleHideAmounts = onToggleHideAmounts
+                        )
                     } else {
                         BudgetRemainingHeroContent(
                             uiState = uiState,
+                            hideAmounts = hideAmounts,
+                            onToggleHideAmounts = onToggleHideAmounts,
                             onViewBudgets = onViewBudgets
                         )
                     }
@@ -323,12 +334,17 @@ private fun HeroTabPill(
 }
 
 @Composable
-private fun CashFlowHeroContent(uiState: ArthoUiState) {
+private fun CashFlowHeroContent(
+    uiState: ArthoUiState,
+    hideAmounts: Boolean,
+    onToggleHideAmounts: () -> Unit
+) {
     val strings = LocalArthoStrings.current
     val semantic = LocalArthoColors.current
     val language = uiState.preferences.language
     val currencyMode = uiState.preferences.currencyDisplayMode
     val isBn = language == ArthoLanguage.BN
+    val maskedPrefix = if (currencyMode == com.example.domain.model.CurrencyDisplayMode.SYMBOL) "৳ •••••" else "BDT •••••"
 
     val netFlow = uiState.monthlyTotals.netCashFlowMinor
     val income = uiState.monthlyTotals.incomeMinor
@@ -363,16 +379,38 @@ private fun CashFlowHeroContent(uiState: ArthoUiState) {
             style = MaterialTheme.typography.bodyMedium,
             color = SoftMint.copy(alpha = 0.85f)
         )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = formatMoneyMinor(netFlow, currencyMode, explicitPlusMinus = netFlow < 0),
-            style = MaterialTheme.typography.displaySmall.copy(
-                fontWeight = FontWeight.ExtraBold
-            ),
-            color = PureWhite,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (hideAmounts) maskedPrefix else formatMoneyMinor(netFlow, currencyMode, explicitPlusMinus = netFlow < 0),
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontWeight = FontWeight.ExtraBold
+                ),
+                color = PureWhite,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(
+                onClick = onToggleHideAmounts,
+                modifier = Modifier.testTag("home_toggle_privacy_btn")
+            ) {
+                Icon(
+                    imageVector = if (hideAmounts) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                    contentDescription = if (hideAmounts) {
+                        if (isBn) "পরিমাণ দেখান" else "Show amounts"
+                    } else {
+                        if (isBn) "পরিমাণ লুকান" else "Hide amounts"
+                    },
+                    tint = SoftMint.copy(alpha = 0.85f),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = strings.cashFlowHelper,
@@ -414,6 +452,8 @@ private fun CashFlowHeroContent(uiState: ArthoUiState) {
 @Composable
 private fun BudgetRemainingHeroContent(
     uiState: ArthoUiState,
+    hideAmounts: Boolean,
+    onToggleHideAmounts: () -> Unit,
     onViewBudgets: () -> Unit
 ) {
     val strings = LocalArthoStrings.current
@@ -421,6 +461,7 @@ private fun BudgetRemainingHeroContent(
     val language = uiState.preferences.language
     val currencyMode = uiState.preferences.currencyDisplayMode
     val isBn = language == ArthoLanguage.BN
+    val maskedPrefix = if (currencyMode == com.example.domain.model.CurrencyDisplayMode.SYMBOL) "৳ •••••" else "BDT •••••"
 
     if (uiState.budgets.isEmpty()) {
         Column(
@@ -513,6 +554,7 @@ private fun BudgetRemainingHeroContent(
     }
 
     val helperText = when {
+        hideAmounts -> if (isBn) "পরিমাণ লুকানো আছে" else "Amounts hidden"
         comp.isOverBudget -> "${strings.heroOverByLabel} ${formatMoneyMinor(abs(comp.remainingMinor), currencyMode)}"
         daysLeft != null && daysLeft > 0 -> {
             val perDayMinor = comp.remainingMinor / daysLeft
@@ -576,16 +618,38 @@ private fun BudgetRemainingHeroContent(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = formatMoneyMinor(comp.remainingMinor, currencyMode, explicitPlusMinus = comp.remainingMinor < 0),
-            style = MaterialTheme.typography.displaySmall.copy(
-                fontWeight = FontWeight.ExtraBold
-            ),
-            color = amountColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (hideAmounts) maskedPrefix else formatMoneyMinor(comp.remainingMinor, currencyMode, explicitPlusMinus = comp.remainingMinor < 0),
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontWeight = FontWeight.ExtraBold
+                ),
+                color = amountColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(
+                onClick = onToggleHideAmounts,
+                modifier = Modifier.testTag("home_budget_toggle_privacy_btn")
+            ) {
+                Icon(
+                    imageVector = if (hideAmounts) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                    contentDescription = if (hideAmounts) {
+                        if (isBn) "পরিমাণ দেখান" else "Show amounts"
+                    } else {
+                        if (isBn) "পরিমাণ লুকান" else "Hide amounts"
+                    },
+                    tint = SoftMint.copy(alpha = 0.85f),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = helperText,

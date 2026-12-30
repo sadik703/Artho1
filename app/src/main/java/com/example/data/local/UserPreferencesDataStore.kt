@@ -31,7 +31,12 @@ data class UserPreferences(
     val homeHeroTab: Int = -1,
     val budgetAlertsEnabled: Boolean = false,
     val notifiedBudgetAlertKeys: Set<String> = emptySet(),
-    val accentPalette: AccentPalette = AccentPalette.EMERALD
+    val accentPalette: AccentPalette = AccentPalette.EMERALD,
+    val hideAmounts: Boolean = false,
+    val appLockEnabled: Boolean = false,
+    val dailyReminderEnabled: Boolean = false,
+    val dailyReminderHour: Int = 21,
+    val dailyReminderMinute: Int = 0
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -49,6 +54,11 @@ class UserPreferencesRepository(private val context: Context) {
         val BUDGET_ALERTS_ENABLED = booleanPreferencesKey("budget_alerts_enabled")
         val NOTIFIED_BUDGET_ALERT_KEYS = stringSetPreferencesKey("notified_budget_alert_keys")
         val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
+        val HIDE_AMOUNTS = booleanPreferencesKey("hide_amounts")
+        val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+        val DAILY_REMINDER_ENABLED = booleanPreferencesKey("daily_reminder_enabled")
+        val DAILY_REMINDER_HOUR = intPreferencesKey("daily_reminder_hour")
+        val DAILY_REMINDER_MINUTE = intPreferencesKey("daily_reminder_minute")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.arthoDataStore.data.map { prefs ->
@@ -64,7 +74,12 @@ class UserPreferencesRepository(private val context: Context) {
             homeHeroTab = prefs[Keys.HOME_HERO_TAB] ?: -1,
             budgetAlertsEnabled = prefs[Keys.BUDGET_ALERTS_ENABLED] ?: false,
             notifiedBudgetAlertKeys = prefs[Keys.NOTIFIED_BUDGET_ALERT_KEYS].orEmpty(),
-            accentPalette = AccentPalette.fromCode(prefs[Keys.ACCENT_PALETTE])
+            accentPalette = AccentPalette.fromCode(prefs[Keys.ACCENT_PALETTE]),
+            hideAmounts = prefs[Keys.HIDE_AMOUNTS] ?: false,
+            appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
+            dailyReminderEnabled = prefs[Keys.DAILY_REMINDER_ENABLED] ?: false,
+            dailyReminderHour = (prefs[Keys.DAILY_REMINDER_HOUR] ?: 21).coerceIn(0, 23),
+            dailyReminderMinute = (prefs[Keys.DAILY_REMINDER_MINUTE] ?: 0).coerceIn(0, 59)
         )
     }
 
@@ -114,5 +129,24 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setAccentPalette(palette: AccentPalette) {
         context.arthoDataStore.edit { it[Keys.ACCENT_PALETTE] = palette.code }
+    }
+
+    suspend fun setHideAmounts(hidden: Boolean) {
+        context.arthoDataStore.edit { it[Keys.HIDE_AMOUNTS] = hidden }
+    }
+
+    suspend fun setAppLockEnabled(enabled: Boolean) {
+        context.arthoDataStore.edit { it[Keys.APP_LOCK_ENABLED] = enabled }
+    }
+
+    suspend fun setDailyReminderEnabled(enabled: Boolean) {
+        context.arthoDataStore.edit { it[Keys.DAILY_REMINDER_ENABLED] = enabled }
+    }
+
+    suspend fun setDailyReminderTime(hour: Int, minute: Int) {
+        context.arthoDataStore.edit {
+            it[Keys.DAILY_REMINDER_HOUR] = hour.coerceIn(0, 23)
+            it[Keys.DAILY_REMINDER_MINUTE] = minute.coerceIn(0, 59)
+        }
     }
 }

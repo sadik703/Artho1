@@ -55,6 +55,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -109,6 +110,8 @@ fun BudgetsScreen(
     onDeleteBudget: (String) -> Unit,
     onCopyLastMonthBudgets: () -> Unit = {},
     onEnableBudgetAlerts: () -> Unit = {},
+    addBudgetSignal: Int = 0,
+    onAddBudgetSignalConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalArthoStrings.current
@@ -123,6 +126,14 @@ fun BudgetsScreen(
     var showMonthYearPicker by remember { mutableStateOf(false) }
     var editingBudget by remember { mutableStateOf<BudgetUiItem?>(null) }
     var confirmDeleteId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(addBudgetSignal) {
+        if (addBudgetSignal > 0) {
+            editingBudget = null
+            showEditor = true
+            onAddBudgetSignalConsumed()
+        }
+    }
 
     val weeklyBudgetsRaw = remember(uiState.budgets) {
         uiState.budgets.filter { it.period == BudgetPeriod.WEEKLY }

@@ -103,6 +103,7 @@ fun HomeScreen(
     onDownloadUpdate: (String) -> Unit = {},
     onDismissUpdate: (String) -> Unit = {},
     onSelectHomeHeroTab: (Int) -> Unit = {},
+    onToggleHideAmounts: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalArthoStrings.current
@@ -388,7 +389,9 @@ fun HomeScreen(
                     onSelectHeroTab = onSelectHomeHeroTab,
                     onActivePageChanged = { activeHeroPage = it },
                     onViewInsights = onViewInsights,
-                    onViewBudgets = onViewBudgets
+                    onViewBudgets = onViewBudgets,
+                    hideAmounts = uiState.preferences.hideAmounts,
+                    onToggleHideAmounts = onToggleHideAmounts
                 )
             }
 
@@ -410,8 +413,10 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(6.dp))
+                            val hideAmounts = uiState.preferences.hideAmounts
+                            val maskedText = if (currencyMode == com.example.domain.model.CurrencyDisplayMode.SYMBOL) "৳ •••••" else "BDT •••••"
                             Text(
-                                text = formatMoneyMinor(
+                                text = if (hideAmounts) maskedText else formatMoneyMinor(
                                     amountMinor = uiState.monthlyTotals.incomeMinor,
                                     currencyMode = currencyMode,
                                     signedType = TransactionType.INCOME
@@ -437,8 +442,10 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(6.dp))
+                            val hideAmounts = uiState.preferences.hideAmounts
+                            val maskedText = if (currencyMode == com.example.domain.model.CurrencyDisplayMode.SYMBOL) "৳ •••••" else "BDT •••••"
                             Text(
-                                text = formatMoneyMinor(
+                                text = if (hideAmounts) maskedText else formatMoneyMinor(
                                     amountMinor = uiState.monthlyTotals.expenseMinor,
                                     currencyMode = currencyMode,
                                     signedType = TransactionType.EXPENSE
@@ -596,6 +603,7 @@ fun HomeScreen(
                     budget = budget,
                     currencyMode = currencyMode,
                     language = language,
+                    hideAmounts = uiState.preferences.hideAmounts,
                     onClick = onViewBudgets
                 )
             }
@@ -631,6 +639,7 @@ private fun FloatingBudgetLimitPill(
     budget: com.example.presentation.BudgetUiItem,
     currencyMode: com.example.domain.model.CurrencyDisplayMode,
     language: com.example.domain.model.ArthoLanguage,
+    hideAmounts: Boolean = false,
     onClick: () -> Unit
 ) {
     val strings = LocalArthoStrings.current
@@ -669,11 +678,15 @@ private fun FloatingBudgetLimitPill(
         isWeekly -> if (isBn) "সাপ্তাহিক বাকি" else "Weekly left"
         else -> if (isBn) "মাসিক বাকি" else "Monthly left"
     }
-    val remainingValue = formatMoneyMinor(
-        amountMinor = comp.remainingMinor,
-        currencyMode = currencyMode,
-        explicitPlusMinus = comp.remainingMinor < 0L
-    )
+    val remainingValue = if (hideAmounts) {
+        if (currencyMode == com.example.domain.model.CurrencyDisplayMode.SYMBOL) "৳ ••••" else "BDT ••••"
+    } else {
+        formatMoneyMinor(
+            amountMinor = comp.remainingMinor,
+            currencyMode = currencyMode,
+            explicitPlusMinus = comp.remainingMinor < 0L
+        )
+    }
 
     Surface(
         onClick = onClick,

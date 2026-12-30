@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Category
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PrivacyTip
@@ -57,6 +59,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +71,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +99,7 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.syncStateLabel
+import com.example.core.notifications.DailyReminderScheduler
 import com.example.data.remote.AppUpdateInfo
 import com.example.data.remote.GoogleAuthHelper
 import com.example.domain.model.AccentPalette
@@ -110,6 +116,7 @@ import com.example.ui.theme.PureWhite
 import com.example.ui.theme.SoftMint
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     uiState: ArthoUiState,
@@ -134,6 +141,9 @@ fun SettingsScreen(
     onCheckForUpdates: () -> Unit = {},
     onDownloadUpdate: (String) -> Unit = {},
     onToggleBudgetAlerts: (Boolean) -> Unit = {},
+    onToggleDailyReminder: (Boolean) -> Unit = {},
+    onSelectDailyReminderTime: (hour: Int, minute: Int) -> Unit = { _, _ -> },
+    onToggleAppLock: (Boolean) -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     BackHandler(onBack = onBack)
@@ -149,6 +159,7 @@ fun SettingsScreen(
     var authError by remember { mutableStateOf<String?>(null) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var showReminderTimeDialog by remember { mutableStateOf(false) }
     var confirmDeleteCloud by remember { mutableStateOf(false) }
     var confirmClearLocal by remember { mutableStateOf(false) }
 
@@ -660,6 +671,132 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("settings_budget_alerts_switch")
                                 )
                             }
+
+                            HairlineDivider()
+
+                            val reminderTimeLabel = remember(
+                                uiState.preferences.dailyReminderHour,
+                                uiState.preferences.dailyReminderMinute,
+                                uiState.preferences.language
+                            ) {
+                                DailyReminderScheduler.formatReminderTime(
+                                    uiState.preferences.dailyReminderHour,
+                                    uiState.preferences.dailyReminderMinute,
+                                    uiState.preferences.language
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (uiState.preferences.dailyReminderEnabled) {
+                                            showReminderTimeDialog = true
+                                        } else {
+                                            onToggleDailyReminder(true)
+                                        }
+                                    }
+                                    .padding(vertical = 2.dp)
+                                    .testTag("settings_daily_reminder_row"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Alarm,
+                                        contentDescription = if (isBn) "দৈনিক রিমাইন্ডার" else "Daily reminder",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (isBn) "দৈনিক রিমাইন্ডার" else "Daily reminder",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (uiState.preferences.dailyReminderEnabled) {
+                                            if (isBn) "প্রতিদিন $reminderTimeLabel · সময় বদলাতে ট্যাপ করুন"
+                                            else "Every day at $reminderTimeLabel · Tap to change"
+                                        } else {
+                                            if (isBn) "$reminderTimeLabel এ খরচ লেখার কথা মনে করিয়ে দেবে"
+                                            else "Gentle nudge at $reminderTimeLabel to log today's spending"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Switch(
+                                    checked = uiState.preferences.dailyReminderEnabled,
+                                    onCheckedChange = onToggleDailyReminder,
+                                    modifier = Modifier.testTag("settings_daily_reminder_switch")
+                                )
+                            }
+
+                            HairlineDivider()
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onToggleAppLock(!uiState.preferences.appLockEnabled)
+                                    }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = if (isBn) "অ্যাপ লক" else "App lock",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (isBn) "অ্যাপ লক" else "App lock",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (isBn) {
+                                            "ফোনের ফিঙ্গারপ্রিন্ট, ফেস বা পিন দিয়ে নিরাপদ রাখুন"
+                                        } else {
+                                            "Protect with fingerprint, face, or phone PIN"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Switch(
+                                    checked = uiState.preferences.appLockEnabled,
+                                    onCheckedChange = onToggleAppLock,
+                                    modifier = Modifier.testTag("settings_app_lock_switch")
+                                )
+                            }
                         }
                     }
                 }
@@ -984,6 +1121,44 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showReminderTimeDialog) {
+        val timePickerState = rememberTimePickerState(
+            initialHour = uiState.preferences.dailyReminderHour,
+            initialMinute = uiState.preferences.dailyReminderMinute,
+            is24Hour = false
+        )
+        AlertDialog(
+            onDismissRequest = { showReminderTimeDialog = false },
+            title = {
+                Text(if (isBn) "রিমাইন্ডারের সময় বাছাই করুন" else "Choose reminder time")
+            },
+            text = {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TimePicker(state = timePickerState)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSelectDailyReminderTime(timePickerState.hour, timePickerState.minute)
+                        showReminderTimeDialog = false
+                    },
+                    modifier = Modifier.testTag("reminder_time_save_btn")
+                ) {
+                    Text(strings.save, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReminderTimeDialog = false }) {
+                    Text(strings.cancel)
+                }
+            }
+        )
     }
 
     if (showPrivacyDialog) {

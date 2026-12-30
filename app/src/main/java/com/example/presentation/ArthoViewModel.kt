@@ -409,6 +409,30 @@ class ArthoViewModel(
         }
     }
 
+    fun setHideAmounts(hidden: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setHideAmounts(hidden)
+        }
+    }
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setAppLockEnabled(enabled)
+        }
+    }
+
+    fun setDailyReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setDailyReminderEnabled(enabled)
+        }
+    }
+
+    fun setDailyReminderTime(hour: Int, minute: Int) {
+        viewModelScope.launch {
+            prefsRepo.setDailyReminderTime(hour, minute)
+        }
+    }
+
     fun onAuthStateChanged(user: FirebaseUser?) {
         val previousUid = authUidFlow.value
         authUidFlow.value = user?.uid
