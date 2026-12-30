@@ -11,6 +11,7 @@ import com.example.data.local.SyncQueueEntity
 import com.example.data.local.TransactionEntity
 import com.example.domain.model.RecordSyncStatus
 import com.example.domain.model.SyncEntityType
+import com.example.domain.model.SyncOperation
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -238,10 +239,21 @@ class CloudSyncEngine(
             }
 
             SyncEntityType.CATEGORY -> {
+                val docRef = db.collection("users").document(uid).collection("categories").document(item.entityId)
+                val path = "users/$uid/categories/${item.entityId}"
+                if (item.operation == SyncOperation.DELETE.name) {
+                    return try {
+                        docRef.delete().await()
+                        Result.success(Unit)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        handleFirestoreError(e, OperationType.DELETE, path)
+                        Result.failure(e)
+                    }
+                }
                 val cat = localDb.categoryDao().getById(item.entityId) ?: return Result.success(Unit)
-                val path = "users/$uid/categories/${cat.id}"
                 try {
-                    val docRef = db.collection("users").document(uid).collection("categories").document(cat.id)
                     if (!docRef.get().await().exists()) {
                         docRef.set(cat.toCreateMap(uid)).await()
                     } else {

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,16 +23,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PieChart
@@ -61,16 +63,20 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.resolveCategoryLabel
 import com.example.core.localization.stringsForLanguage
@@ -92,6 +98,8 @@ import com.example.presentation.screens.TransactionDetailScreen
 import com.example.presentation.screens.TransactionsScreen
 import com.example.presentation.sheets.TransactionEditorSheet
 import com.example.ui.theme.ArthoTheme
+import com.example.ui.theme.DeepEmerald
+import com.example.ui.theme.DeepEmeraldDarker
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.delay
@@ -290,10 +298,7 @@ fun ArthoApp(
             language = uiState.preferences.language
         ) {
             if (!uiState.isReady) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {}
+                ArthoLaunchPlaceholder(appTitle = strings.appTitle)
                 return@ArthoTheme
             }
 
@@ -316,6 +321,7 @@ fun ArthoApp(
                 TransactionEditorSheet(
                     existingTransaction = editingTransaction,
                     categories = uiState.categories,
+                    transactions = uiState.allTransactions,
                     language = uiState.preferences.language,
                     currencyMode = uiState.preferences.currencyDisplayMode,
                     onDismiss = {
@@ -333,6 +339,7 @@ fun ArthoApp(
                     onBack = { showCategories = false },
                     onAddCustomCategory = viewModel::addCustomCategory,
                     onToggleArchiveCategory = viewModel::toggleCategoryArchived,
+                    onDeleteCustomCategory = viewModel::deleteCustomCategory,
                     onOpenBudgets = {
                         showCategories = false
                         showSettings = false
@@ -453,7 +460,7 @@ fun ArthoApp(
                 NavTabMeta(ArthoTab.HOME, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
                 NavTabMeta(ArthoTab.TRANSACTIONS, Icons.Filled.ReceiptLong, Icons.Outlined.ReceiptLong, "nav_transactions"),
                 NavTabMeta(ArthoTab.BUDGETS, Icons.Filled.PieChart, Icons.Outlined.PieChart, "nav_budgets"),
-                NavTabMeta(ArthoTab.GOALS, Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, "nav_goals"),
+                NavTabMeta(ArthoTab.GOALS, Icons.Filled.AccountBalance, Icons.Outlined.AccountBalance, "nav_goals"),
                 NavTabMeta(ArthoTab.INSIGHTS, Icons.Filled.Assessment, Icons.Outlined.Assessment, "nav_insights")
             )
 
@@ -590,6 +597,7 @@ fun ArthoApp(
                                     uiState = uiState,
                                     onSaveGoal = viewModel::saveGoal,
                                     onContribute = viewModel::addGoalContribution,
+                                    onWithdraw = viewModel::withdrawFromGoal,
                                     onDeleteGoal = viewModel::deleteGoal
                                 )
 
@@ -689,6 +697,40 @@ private fun ArthoBottomBar(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ArthoLaunchPlaceholder(appTitle: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(DeepEmerald, DeepEmeraldDarker)
+                )
+            )
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.ic_splash_emblem),
+            contentDescription = appTitle,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(bottom = 56.dp)
+                .size(240.dp)
+        )
+        Image(
+            painter = painterResource(id = R.drawable.ic_splash_branding),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 36.dp)
+                .width(200.dp)
+                .height(80.dp)
+        )
     }
 }
 

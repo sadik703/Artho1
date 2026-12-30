@@ -497,6 +497,39 @@ object FinanceCalculator {
         return startCal.timeInMillis to endCal.timeInMillis
     }
 
+    private const val SAVINGS_POCKET_PREFIX = "pocket:"
+    const val SAVINGS_POCKET_TARGET_SENTINEL = 1L
+    private const val SAVINGS_WITHDRAW_NOTE_PREFIX = "[WITHDRAW]"
+
+    fun isSavingsPocket(iconKey: String): Boolean =
+        iconKey.startsWith(SAVINGS_POCKET_PREFIX)
+
+    fun encodePocketIconKey(kind: String): String =
+        "$SAVINGS_POCKET_PREFIX${kind.trim().lowercase(Locale.US).ifBlank { "general" }}"
+
+    fun decodePocketKind(iconKey: String): String =
+        iconKey.removePrefix(SAVINGS_POCKET_PREFIX).ifBlank { "general" }
+
+    fun isWithdrawalContribution(note: String): Boolean =
+        note.startsWith(SAVINGS_WITHDRAW_NOTE_PREFIX)
+
+    fun encodeWithdrawalNote(rawNote: String): String {
+        val clean = rawNote.trim().removePrefix(SAVINGS_WITHDRAW_NOTE_PREFIX).trim()
+        val maxBody = (200 - SAVINGS_WITHDRAW_NOTE_PREFIX.length - 1).coerceAtLeast(0)
+        return if (clean.isEmpty()) {
+            SAVINGS_WITHDRAW_NOTE_PREFIX
+        } else {
+            "$SAVINGS_WITHDRAW_NOTE_PREFIX ${clean.take(maxBody)}"
+        }
+    }
+
+    fun decodeContributionNote(rawNote: String): String =
+        if (isWithdrawalContribution(rawNote)) {
+            rawNote.removePrefix(SAVINGS_WITHDRAW_NOTE_PREFIX).trim()
+        } else {
+            rawNote.trim()
+        }
+
     fun escapeCsvField(value: String): String {
         val needsQuotes = value.contains(',') || value.contains('"') || value.contains('\n')
         return if (needsQuotes) {

@@ -1,23 +1,37 @@
 package com.example.core.localization
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AddCard
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Checkroom
+import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.DirectionsBus
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Laptop
+import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material.icons.rounded.MedicalServices
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Restaurant
-import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.ShoppingBasket
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -256,7 +270,7 @@ val EnglishStrings = ArthoStrings(
     navHome = "Home",
     navTransactions = "History",
     navBudgets = "Budgets",
-    navGoals = "Goals",
+    navGoals = "Savings",
     navInsights = "Insights",
     quickAddDescription = "Add transaction",
     netCashFlow = "Net Cash Flow",
@@ -781,7 +795,21 @@ fun iconForCategoryKey(iconKey: String): ImageVector = when (iconKey) {
     "account_balance_wallet" -> Icons.Rounded.AccountBalanceWallet
     "card_giftcard" -> Icons.Rounded.CardGiftcard
     "add_card" -> Icons.Rounded.AddCard
-    "savings" -> Icons.Rounded.Savings
+    "savings" -> Icons.Rounded.AccountBalance
     "flight" -> Icons.Rounded.Flight
+    "local_cafe" -> Icons.Rounded.LocalCafe
+    "local_gas_station" -> Icons.Rounded.LocalGasStation
+    "directions_car" -> Icons.Rounded.DirectionsCar
+    "smartphone" -> Icons.Rounded.Smartphone
+    "fitness_center" -> Icons.Rounded.FitnessCenter
+    "volunteer_activism" -> Icons.Rounded.VolunteerActivism
+    "child_care" -> Icons.Rounded.ChildCare
+    "build" -> Icons.Rounded.Build
+    "subscriptions" -> Icons.Rounded.Subscriptions
+    "menu_book" -> Icons.Rounded.MenuBook
+    "checkroom" -> Icons.Rounded.Checkroom
+    "pets" -> Icons.Rounded.Pets
+    "payments" -> Icons.Rounded.Payments
+    "trending_up" -> Icons.Rounded.TrendingUp
     else -> Icons.Rounded.Category
 }

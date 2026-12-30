@@ -42,6 +42,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -84,6 +85,7 @@ import java.util.TimeZone
 fun TransactionEditorSheet(
     existingTransaction: TransactionEntity?,
     categories: List<CategoryEntity>,
+    transactions: List<TransactionEntity> = emptyList(),
     language: ArthoLanguage,
     currencyMode: CurrencyDisplayMode = CurrencyDisplayMode.CODE,
     onDismiss: () -> Unit,
@@ -112,8 +114,22 @@ fun TransactionEditorSheet(
             existingTransaction?.let { FinanceCalculator.formatMinorForInput(it.amountMinor) } ?: ""
         )
     }
-    val filteredCategories = remember(categories, selectedType) {
-        categories.filter { it.type == selectedType.name && !it.isArchived }
+    val filteredCategories = remember(categories, transactions, selectedType) {
+        val usageByCategory = mutableMapOf<String, Pair<Int, Long>>()
+        for (tx in transactions) {
+            if (tx.type == selectedType.name && tx.deletedAtMillis == null) {
+                val prev = usageByCategory[tx.categoryId]
+                val count = (prev?.first ?: 0) + 1
+                val lastUsed = maxOf(prev?.second ?: Long.MIN_VALUE, tx.transactionDateMillis)
+                usageByCategory[tx.categoryId] = count to lastUsed
+            }
+        }
+        categories
+            .filter { it.type == selectedType.name && !it.isArchived }
+            .sortedWith(
+                compareByDescending<CategoryEntity> { usageByCategory[it.id]?.first ?: 0 }
+                    .thenByDescending { usageByCategory[it.id]?.second ?: Long.MIN_VALUE }
+            )
     }
     var selectedCategoryId by remember(existingTransaction, selectedType) {
         val initialId = existingTransaction?.categoryId
@@ -313,16 +329,19 @@ fun TransactionEditorSheet(
                     if (hasOperator && previewMinor != null) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Surface(
+                            onClick = { onKeyPress("=") },
                             shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.testTag("tx_calc_preview")
+                            color = semantic.heroStart,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("tx_calc_preview")
                         ) {
                             Text(
                                 text = "= ${formatMoneyMinor(previewMinor, currencyMode)}",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                color = PureWhite,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                             )
                         }
                     }
@@ -548,66 +567,40 @@ fun TransactionEditorSheet(
                         .testTag("tx_note_input")
                 )
 
-                // Built-in steady numeric keypad with quick calculator operator row
-                val operatorKeys = listOf("+", "−", "×", "÷", "=")
+                // Built-in steady 4x4 numeric keypad with operators along the right column
                 val keypadRows = listOf(
-                    listOf("1", "2", "3"),
-                    listOf("4", "5", "6"),
-                    listOf("7", "8", "9"),
-                    listOf(".", "0", "DEL")
+                    listOf("1", "2", "3", "÷"),
+                    listOf("4", "5", "6", "×"),
+                    listOf("7", "8", "9", "−"),
+                    listOf(".", "0", "DEL", "+")
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        operatorKeys.forEach { op ->
-                            val isEquals = op == "="
-                            val opLabel = when (op) {
-                                "+" -> "Add"
-                                "−" -> "Subtract"
-                                "×" -> "Multiply"
-                                "÷" -> "Divide"
-                                else -> "Equals"
-                            }
-                            Surface(
-                                onClick = { onKeyPress(op) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("tx_calc_op_$opLabel"),
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isEquals) {
-                                    semantic.heroStart
-                                } else {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = op,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isEquals) PureWhite else MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
-                    }
                     keypadRows.forEach { rowKeys ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             rowKeys.forEach { key ->
+                                val isOp = key == "+" || key == "−" || key == "×" || key == "÷"
+                                val opLabel = when (key) {
+                                    "+" -> "Add"
+                                    "−" -> "Subtract"
+                                    "×" -> "Multiply"
+                                    "÷" -> "Divide"
+                                    else -> ""
+                                }
                                 Surface(
                                     onClick = { onKeyPress(key) },
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .height(50.dp)
-                                        .testTag("tx_key_$key"),
+                                        .weight(if (isOp) 0.92f else 1f)
+                                        .height(52.dp)
+                                        .testTag(if (isOp) "tx_calc_op_$opLabel" else "tx_key_$key"),
                                     shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.surface
+                                    color = if (isOp) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         if (key == "DEL") {
@@ -621,8 +614,12 @@ fun TransactionEditorSheet(
                                             Text(
                                                 text = key,
                                                 style = MaterialTheme.typography.titleLarge,
-                                                fontWeight = FontWeight.Medium,
-                                                color = MaterialTheme.colorScheme.onSurface
+                                                fontWeight = if (isOp) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isOp) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                }
                                             )
                                         }
                                     }

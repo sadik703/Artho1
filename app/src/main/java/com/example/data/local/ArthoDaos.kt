@@ -47,6 +47,9 @@ interface CategoryDao {
 
     @Query("DELETE FROM categories WHERE isDefault = 0")
     suspend fun deleteCustomCategories()
+
+    @Query("DELETE FROM categories WHERE id = :id AND isDefault = 0")
+    suspend fun deleteCustomById(id: String)
 }
 
 @Dao

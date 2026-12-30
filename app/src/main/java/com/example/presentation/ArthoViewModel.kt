@@ -516,6 +516,17 @@ class ArthoViewModel(
         }
     }
 
+    fun withdrawFromGoal(goalId: String, amountMinor: Long, note: String) {
+        viewModelScope.launch {
+            val res = repository.withdrawFromGoal(goalId, amountMinor, note)
+            if (res.isFailure) {
+                _snackbarFlow.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to withdraw savings"
+            } else {
+                triggerSyncIfSignedIn()
+            }
+        }
+    }
+
     fun deleteGoal(goalId: String) {
         viewModelScope.launch {
             repository.softDeleteGoal(goalId)
@@ -538,6 +549,17 @@ class ArthoViewModel(
         viewModelScope.launch {
             repository.toggleCategoryArchived(categoryId)
             triggerSyncIfSignedIn()
+        }
+    }
+
+    fun deleteCustomCategory(categoryId: String) {
+        viewModelScope.launch {
+            val res = repository.deleteCustomCategory(categoryId)
+            if (res.isFailure) {
+                _snackbarFlow.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to delete category"
+            } else {
+                triggerSyncIfSignedIn()
+            }
         }
     }
 

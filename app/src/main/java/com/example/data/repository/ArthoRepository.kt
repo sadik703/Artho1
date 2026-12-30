@@ -253,6 +253,45 @@ class ArthoRepository(
         return Result.success(Unit)
     }
 
+    suspend fun withdrawFromGoal(
+        goalId: String,
+        amountMinor: Long,
+        note: String
+    ): Result<Unit> {
+        if (amountMinor <= 0L) return Result.failure(IllegalArgumentException("Amount must be positive"))
+        val goal = localDb.savingsGoalDao().getById(goalId)
+            ?: return Result.failure(IllegalStateException("Pocket not found"))
+        if (amountMinor > goal.savedAmountMinor) {
+            return Result.failure(IllegalArgumentException("Insufficient balance"))
+        }
+        val now = System.currentTimeMillis()
+        val contribId = UUID.randomUUID().toString()
+        val contrib = GoalContributionEntity(
+            id = contribId,
+            goalId = goalId,
+            amountMinor = amountMinor,
+            contributionDateMillis = now,
+            note = FinanceCalculator.encodeWithdrawalNote(note),
+            createdAtMillis = now,
+            updatedAtMillis = now,
+            deletedAtMillis = null,
+            syncStatus = initialSyncStatus(),
+            cloudSynced = false
+        )
+        val updatedGoal = goal.copy(
+            savedAmountMinor = (goal.savedAmountMinor - amountMinor).coerceAtLeast(0L),
+            updatedAtMillis = now,
+            syncStatus = initialSyncStatus()
+        )
+        localDb.withTransaction {
+            localDb.goalContributionDao().upsert(contrib)
+            localDb.savingsGoalDao().upsert(updatedGoal)
+            enqueue(SyncEntityType.CONTRIBUTION, contribId, SyncOperation.UPSERT, now)
+            enqueue(SyncEntityType.GOAL, goalId, SyncOperation.UPSERT, now)
+        }
+        return Result.success(Unit)
+    }
+
     suspend fun softDeleteGoal(goalId: String): Result<Unit> {
         val goal = localDb.savingsGoalDao().getById(goalId) ?: return Result.success(Unit)
         val now = System.currentTimeMillis()
@@ -296,6 +335,19 @@ class ArthoRepository(
             enqueue(SyncEntityType.CATEGORY, id, SyncOperation.UPSERT, now)
         }
         return Result.success(id)
+    }
+
+    suspend fun deleteCustomCategory(categoryId: String): Result<Unit> {
+        val cat = localDb.categoryDao().getById(categoryId) ?: return Result.success(Unit)
+        if (cat.isDefault) {
+            return Result.failure(IllegalArgumentException("Default categories cannot be deleted"))
+        }
+        val now = System.currentTimeMillis()
+        localDb.withTransaction {
+            localDb.categoryDao().deleteCustomById(categoryId)
+            enqueue(SyncEntityType.CATEGORY, categoryId, SyncOperation.DELETE, now)
+        }
+        return Result.success(Unit)
     }
 
     suspend fun toggleCategoryArchived(categoryId: String): Result<Unit> {
