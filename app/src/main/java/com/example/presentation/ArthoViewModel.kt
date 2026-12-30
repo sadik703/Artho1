@@ -353,6 +353,11 @@ class ArthoViewModel(
         selectedMonthFlow.value = c.get(Calendar.MONTH)
     }
 
+    fun setMonthYear(year: Int, monthZeroBased: Int) {
+        selectedYearFlow.value = year.coerceIn(2000, 2100)
+        selectedMonthFlow.value = monthZeroBased.coerceIn(0, 11)
+    }
+
     fun setLanguage(language: ArthoLanguage) {
         viewModelScope.launch {
             prefsRepo.setLanguage(language)
@@ -445,6 +450,17 @@ class ArthoViewModel(
         }
     }
 
+    fun restoreTransaction(id: String) {
+        viewModelScope.launch {
+            val res = repository.restoreTransaction(id)
+            if (res.isSuccess) {
+                triggerSyncIfSignedIn()
+            } else {
+                _snackbarFlow.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to restore"
+            }
+        }
+    }
+
     fun saveBudget(
         existingId: String?,
         categoryId: String?,
@@ -477,6 +493,39 @@ class ArthoViewModel(
         viewModelScope.launch {
             repository.softDeleteBudget(id)
             triggerSyncIfSignedIn()
+        }
+    }
+
+    fun copyLastMonthBudgets(
+        copiedMsg: (Int) -> String,
+        emptyMsg: String
+    ) {
+        viewModelScope.launch {
+            val targetYear = selectedYearFlow.value
+            val targetMonth = selectedMonthFlow.value
+            val prevCal = Calendar.getInstance().apply {
+                set(Calendar.YEAR, targetYear)
+                set(Calendar.MONTH, targetMonth)
+                set(Calendar.DAY_OF_MONTH, 1)
+                add(Calendar.MONTH, -1)
+            }
+            val sourceYm = FinanceCalculator.toYearMonthKey(
+                prevCal.get(Calendar.YEAR),
+                prevCal.get(Calendar.MONTH)
+            )
+            val targetYm = FinanceCalculator.toYearMonthKey(targetYear, targetMonth)
+            val res = repository.copyBudgetsFromMonth(sourceYm, targetYm)
+            if (res.isSuccess) {
+                val count = res.getOrDefault(0)
+                if (count > 0) {
+                    _snackbarFlow.value = copiedMsg(count)
+                    triggerSyncIfSignedIn()
+                } else {
+                    _snackbarFlow.value = emptyMsg
+                }
+            } else {
+                _snackbarFlow.value = res.exceptionOrNull()?.localizedMessage ?: emptyMsg
+            }
         }
     }
 
@@ -539,6 +588,23 @@ class ArthoViewModel(
             val res = repository.addCustomCategory(name, type, iconKey, colorHex)
             if (res.isFailure) {
                 _snackbarFlow.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to add category"
+            } else {
+                triggerSyncIfSignedIn()
+            }
+        }
+    }
+
+    fun updateCustomCategory(
+        categoryId: String,
+        name: String,
+        type: TransactionType,
+        iconKey: String,
+        colorHex: Long
+    ) {
+        viewModelScope.launch {
+            val res = repository.updateCustomCategory(categoryId, name, type, iconKey, colorHex)
+            if (res.isFailure) {
+                _snackbarFlow.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to update category"
             } else {
                 triggerSyncIfSignedIn()
             }

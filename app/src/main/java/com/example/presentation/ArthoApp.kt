@@ -338,6 +338,7 @@ fun ArthoApp(
                     uiState = uiState,
                     onBack = { showCategories = false },
                     onAddCustomCategory = viewModel::addCustomCategory,
+                    onUpdateCustomCategory = viewModel::updateCustomCategory,
                     onToggleArchiveCategory = viewModel::toggleCategoryArchived,
                     onDeleteCustomCategory = viewModel::deleteCustomCategory,
                     onOpenBudgets = {
@@ -451,6 +452,20 @@ fun ArthoApp(
                     onDelete = { id ->
                         viewModel.deleteTransaction(id)
                         selectedDetailTx = null
+                        val isBn = uiState.preferences.language.name == "BN"
+                        val deletedMsg = if (isBn) "লেনদেন মুছে ফেলা হয়েছে" else "Transaction deleted"
+                        val undoLabel = if (isBn) "ফিরিয়ে আনুন" else "Undo"
+                        scope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            val result = snackbarHostState.showSnackbar(
+                                message = deletedMsg,
+                                actionLabel = undoLabel,
+                                duration = androidx.compose.material3.SnackbarDuration.Short
+                            )
+                            if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                                viewModel.restoreTransaction(id)
+                            }
+                        }
                     }
                 )
                 return@ArthoTheme
@@ -542,6 +557,7 @@ fun ArthoApp(
                                     uiState = uiState,
                                     onPrevMonth = viewModel::prevMonth,
                                     onNextMonth = viewModel::nextMonth,
+                                    onSelectMonthYear = viewModel::setMonthYear,
                                     onOpenSettings = { showSettings = true },
                                     onQuickAddTransaction = {
                                         editingTransaction = null
@@ -575,6 +591,7 @@ fun ArthoApp(
                                     onClearInitialCategoryFilter = { txCategoryFilterId = null },
                                     onPrevMonth = viewModel::prevMonth,
                                     onNextMonth = viewModel::nextMonth,
+                                    onSelectMonthYear = viewModel::setMonthYear,
                                     onTransactionClick = { tx ->
                                         selectedDetailTx = tx
                                     },
@@ -588,8 +605,20 @@ fun ArthoApp(
                                     uiState = uiState,
                                     onPrevMonth = viewModel::prevMonth,
                                     onNextMonth = viewModel::nextMonth,
+                                    onSelectMonthYear = viewModel::setMonthYear,
                                     onSaveBudget = viewModel::saveBudget,
                                     onDeleteBudget = viewModel::deleteBudget,
+                                    onCopyLastMonthBudgets = {
+                                        val isBn = uiState.preferences.language.name == "BN"
+                                        viewModel.copyLastMonthBudgets(
+                                            copiedMsg = { n ->
+                                                if (isBn) "গত মাস থেকে $n টি বাজেট কপি হয়েছে"
+                                                else "Copied $n ${if (n == 1) "budget" else "budgets"} from last month"
+                                            },
+                                            emptyMsg = if (isBn) "গত মাসে কপি করার মতো নতুন বাজেট নেই"
+                                            else "No new budgets to copy from last month"
+                                        )
+                                    },
                                     onEnableBudgetAlerts = { toggleBudgetAlerts(true) }
                                 )
 
@@ -605,6 +634,7 @@ fun ArthoApp(
                                     uiState = uiState,
                                     onPrevMonth = viewModel::prevMonth,
                                     onNextMonth = viewModel::nextMonth,
+                                    onSelectMonthYear = viewModel::setMonthYear,
                                     onCategorySelected = { catId ->
                                         txCategoryFilterId = catId
                                         activeTab = ArthoTab.TRANSACTIONS

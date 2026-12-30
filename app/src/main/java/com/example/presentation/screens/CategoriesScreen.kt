@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -88,6 +89,7 @@ fun CategoriesScreen(
     uiState: ArthoUiState,
     onBack: () -> Unit,
     onAddCustomCategory: (name: String, type: TransactionType, iconKey: String, colorHex: Long) -> Unit,
+    onUpdateCustomCategory: (categoryId: String, name: String, type: TransactionType, iconKey: String, colorHex: Long) -> Unit = { _, _, _, _, _ -> },
     onToggleArchiveCategory: (String) -> Unit,
     onDeleteCustomCategory: (String) -> Unit = {},
     onOpenBudgets: () -> Unit
@@ -100,6 +102,7 @@ fun CategoriesScreen(
     val currencyMode = uiState.preferences.currencyDisplayMode
 
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
     var showManageCustomSheet by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf<CategoryEntity?>(null) }
     var pendingDeleteCategory by remember { mutableStateOf<CategoryEntity?>(null) }
@@ -558,6 +561,19 @@ fun CategoriesScreen(
                                         )
                                     }
                                     IconButton(
+                                        onClick = {
+                                            editingCategory = cat
+                                            showAddDialog = true
+                                        },
+                                        modifier = Modifier.testTag("manage_edit_${cat.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Edit,
+                                            contentDescription = if (isBn) "সম্পাদনা" else "Edit",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    IconButton(
                                         onClick = { onToggleArchiveCategory(cat.id) },
                                         modifier = Modifier.testTag("manage_archive_${cat.id}")
                                     ) {
@@ -661,10 +677,15 @@ fun CategoriesScreen(
     }
 
     if (showAddDialog) {
-        var catName by remember { mutableStateOf("") }
-        var catType by remember { mutableStateOf(TransactionType.EXPENSE) }
-        var selectedIcon by remember { mutableStateOf("local_cafe") }
-        var selectedColor by remember { mutableLongStateOf(0xFF113D31L) }
+        val editing = editingCategory
+        var catName by remember(editing?.id) { mutableStateOf(editing?.customName ?: "") }
+        var catType by remember(editing?.id) {
+            mutableStateOf(
+                editing?.let { TransactionType.fromRaw(it.type) } ?: TransactionType.EXPENSE
+            )
+        }
+        var selectedIcon by remember(editing?.id) { mutableStateOf(editing?.iconKey ?: "local_cafe") }
+        var selectedColor by remember(editing?.id) { mutableLongStateOf(editing?.colorHex ?: 0xFF113D31L) }
         val iconChoices = listOf(
             "local_cafe", "restaurant", "shopping_basket", "shopping_bag",
             "checkroom", "home", "bolt", "wifi",
@@ -682,7 +703,10 @@ fun CategoriesScreen(
 
         val addSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
-            onDismissRequest = { showAddDialog = false },
+            onDismissRequest = {
+                showAddDialog = false
+                editingCategory = null
+            },
             sheetState = addSheetState,
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
             modifier = Modifier.statusBarsPadding()
@@ -697,7 +721,11 @@ fun CategoriesScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = strings.addCustomCategory,
+                    text = if (editing != null) {
+                        if (isBn) "কাস্টম ক্যাটাগরি সম্পাদনা" else "Edit custom category"
+                    } else {
+                        strings.addCustomCategory
+                    },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -797,8 +825,19 @@ fun CategoriesScreen(
                 Button(
                     onClick = {
                         if (catName.isNotBlank()) {
-                            onAddCustomCategory(catName.trim(), catType, selectedIcon, selectedColor)
+                            if (editing != null) {
+                                onUpdateCustomCategory(
+                                    editing.id,
+                                    catName.trim(),
+                                    catType,
+                                    selectedIcon,
+                                    selectedColor
+                                )
+                            } else {
+                                onAddCustomCategory(catName.trim(), catType, selectedIcon, selectedColor)
+                            }
                             showAddDialog = false
+                            editingCategory = null
                         }
                     },
                     enabled = catName.isNotBlank(),

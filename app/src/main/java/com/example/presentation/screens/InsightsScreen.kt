@@ -34,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +69,7 @@ import com.example.presentation.components.CashFlowGraphCard
 import com.example.presentation.components.CircleIconButton
 import com.example.presentation.components.EmptyStateCard
 import com.example.presentation.components.HairlineDivider
+import com.example.presentation.components.MonthYearPickerDialog
 import com.example.ui.theme.LocalArthoColors
 import java.util.Calendar
 import kotlin.math.PI
@@ -80,6 +82,7 @@ fun InsightsScreen(
     uiState: ArthoUiState,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onSelectMonthYear: (year: Int, monthZeroBased: Int) -> Unit = { _, _ -> },
     onCategorySelected: (String) -> Unit,
     onExportMonthCsv: () -> Unit,
     modifier: Modifier = Modifier
@@ -89,6 +92,7 @@ fun InsightsScreen(
     val currencyMode = uiState.preferences.currencyDisplayMode
     val language = uiState.preferences.language
     val isBn = language == ArthoLanguage.BN
+    var showMonthYearPicker by remember { mutableStateOf(false) }
 
     // Compute previous month totals for delta comparison card
     val prevTotals = remember(uiState.allTransactions, uiState.selectedYear, uiState.selectedMonthZeroBased) {
@@ -166,12 +170,23 @@ fun InsightsScreen(
                         IconButton(onClick = onPrevMonth) {
                             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous month")
                         }
-                        Text(
-                            text = formatMonthYear(uiState.selectedYear, uiState.selectedMonthZeroBased, language),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { showMonthYearPicker = true }
+                                .padding(horizontal = 8.dp, vertical = 10.dp)
+                                .testTag("insights_month_label_btn"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = formatMonthYear(uiState.selectedYear, uiState.selectedMonthZeroBased, language),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                         IconButton(onClick = onNextMonth) {
                             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next month")
                         }
@@ -313,6 +328,16 @@ fun InsightsScreen(
                 }
             }
         }
+    }
+
+    if (showMonthYearPicker) {
+        MonthYearPickerDialog(
+            selectedYear = uiState.selectedYear,
+            selectedMonthZeroBased = uiState.selectedMonthZeroBased,
+            language = language,
+            onDismiss = { showMonthYearPicker = false },
+            onSelect = onSelectMonthYear
+        )
     }
 }
 

@@ -30,6 +30,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material3.AlertDialog
@@ -44,6 +46,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -82,6 +85,7 @@ import com.example.presentation.ArthoUiState
 import com.example.presentation.BudgetUiItem
 import com.example.presentation.components.CategoryIconBadge
 import com.example.presentation.components.EmptyStateCard
+import com.example.presentation.components.MonthYearPickerDialog
 import com.example.ui.theme.LocalArthoColors
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.SoftMint
@@ -94,6 +98,7 @@ fun BudgetsScreen(
     uiState: ArthoUiState,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onSelectMonthYear: (year: Int, monthZeroBased: Int) -> Unit = { _, _ -> },
     onSaveBudget: (
         existingId: String?,
         categoryId: String?,
@@ -102,6 +107,7 @@ fun BudgetsScreen(
         period: BudgetPeriod
     ) -> Unit,
     onDeleteBudget: (String) -> Unit,
+    onCopyLastMonthBudgets: () -> Unit = {},
     onEnableBudgetAlerts: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -114,6 +120,7 @@ fun BudgetsScreen(
     var activePeriod by remember { mutableStateOf(BudgetPeriod.MONTHLY) }
     var selectedWeekAnchorMillis by remember { mutableLongStateOf(FinanceCalculator.weekBounds(System.currentTimeMillis()).first) }
     var showEditor by remember { mutableStateOf(false) }
+    var showMonthYearPicker by remember { mutableStateOf(false) }
     var editingBudget by remember { mutableStateOf<BudgetUiItem?>(null) }
     var confirmDeleteId by remember { mutableStateOf<String?>(null) }
 
@@ -214,15 +221,37 @@ fun BudgetsScreen(
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onBackground
                         )
-                        Text(
-                            text = if (activePeriod == BudgetPeriod.WEEKLY) {
-                                formatBudgetWeekRange(selectedWeekBounds.first, selectedWeekBounds.second - 1L, language)
-                            } else {
-                                formatMonthYear(uiState.selectedYear, uiState.selectedMonthZeroBased, language)
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (activePeriod == BudgetPeriod.WEEKLY) {
+                            Text(
+                                text = formatBudgetWeekRange(selectedWeekBounds.first, selectedWeekBounds.second - 1L, language),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { showMonthYearPicker = true }
+                                    .padding(vertical = 4.dp, horizontal = 2.dp)
+                                    .testTag("budget_month_label_btn"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = formatMonthYear(uiState.selectedYear, uiState.selectedMonthZeroBased, language),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = if (isBn) "মাস বাছাই করুন" else "Choose month",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
@@ -490,6 +519,28 @@ fun BudgetsScreen(
                         },
                         actionTestTag = "empty_add_budget_btn"
                     )
+                    if (activePeriod == BudgetPeriod.MONTHLY) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = onCopyLastMonthBudgets,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("budget_copy_last_month_btn"),
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isBn) "গত মাসের বাজেট কপি করুন" else "Copy from last month",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             } else {
                 if (categoryBudgets.isNotEmpty()) {
@@ -598,7 +649,28 @@ fun BudgetsScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    if (activePeriod == BudgetPeriod.MONTHLY) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextButton(
+                            onClick = onCopyLastMonthBudgets,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("budget_copy_last_month_footer_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isBn) "গত মাসের বাকি বাজেট কপি করুন" else "Copy missing budgets from last month",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = if (isBn) {
                             "বাজেটে শুধুমাত্র খরচ গণনা করা হয়।"
@@ -613,6 +685,16 @@ fun BudgetsScreen(
                 }
             }
         }
+    }
+
+    if (showMonthYearPicker) {
+        MonthYearPickerDialog(
+            selectedYear = uiState.selectedYear,
+            selectedMonthZeroBased = uiState.selectedMonthZeroBased,
+            language = language,
+            onDismiss = { showMonthYearPicker = false },
+            onSelect = onSelectMonthYear
+        )
     }
 
     if (showEditor) {

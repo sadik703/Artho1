@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +79,7 @@ import com.example.presentation.ArthoUiState
 import com.example.presentation.components.EmptyStateCard
 import com.example.presentation.components.GoogleSignInButton
 import com.example.presentation.components.HomeHeroSliderCard
+import com.example.presentation.components.MonthYearPickerDialog
 import com.example.presentation.components.TransactionRowCard
 import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.LocalArthoColors
@@ -88,6 +90,7 @@ fun HomeScreen(
     uiState: ArthoUiState,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onSelectMonthYear: (year: Int, monthZeroBased: Int) -> Unit = { _, _ -> },
     onOpenSettings: () -> Unit,
     onQuickAddTransaction: () -> Unit,
     onTransactionClick: (TransactionEntity) -> Unit,
@@ -111,6 +114,7 @@ fun HomeScreen(
     var authError by remember { mutableStateOf<String?>(null) }
     var hideSignInPrompt by remember { mutableStateOf(false) }
     var activeHeroPage by remember { mutableStateOf(0) }
+    var showMonthYearPicker by remember { mutableStateOf(false) }
 
     val currencyMode = uiState.preferences.currencyDisplayMode
     val language = uiState.preferences.language
@@ -231,12 +235,22 @@ fun HomeScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
-                            Text(
-                                text = formatMonthYear(uiState.selectedYear, uiState.selectedMonthZeroBased, language),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { showMonthYearPicker = true }
+                                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                                    .testTag("home_month_label_btn"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = formatMonthYear(uiState.selectedYear, uiState.selectedMonthZeroBased, language),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             IconButton(
                                 onClick = onNextMonth,
                                 modifier = Modifier.testTag("next_month_btn")
@@ -586,6 +600,16 @@ fun HomeScreen(
                 )
             }
         }
+    }
+
+    if (showMonthYearPicker) {
+        MonthYearPickerDialog(
+            selectedYear = uiState.selectedYear,
+            selectedMonthZeroBased = uiState.selectedMonthZeroBased,
+            language = language,
+            onDismiss = { showMonthYearPicker = false },
+            onSelect = onSelectMonthYear
+        )
     }
 }
 

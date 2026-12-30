@@ -69,6 +69,7 @@ import com.example.domain.model.ArthoLanguage
 import com.example.domain.model.TransactionType
 import com.example.presentation.ArthoUiState
 import com.example.presentation.components.EmptyStateCard
+import com.example.presentation.components.MonthYearPickerDialog
 import com.example.presentation.components.TransactionRowCard
 import com.example.ui.theme.LocalArthoColors
 import java.util.Calendar
@@ -82,6 +83,7 @@ fun TransactionsScreen(
     onClearInitialCategoryFilter: () -> Unit,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onSelectMonthYear: (year: Int, monthZeroBased: Int) -> Unit = { _, _ -> },
     onTransactionClick: (TransactionEntity) -> Unit,
     onQuickAdd: () -> Unit,
     modifier: Modifier = Modifier
@@ -95,11 +97,13 @@ fun TransactionsScreen(
     var viewMode by remember { mutableStateOf(CashFlowGranularity.MONTHLY) }
     var anchorDayMillis by remember { mutableLongStateOf(startOfLocalDay(System.currentTimeMillis())) }
     var searchQuery by remember { mutableStateOf("") }
+    var searchAllMonths by remember { mutableStateOf(false) }
     var typeFilter by remember { mutableStateOf<TransactionType?>(null) }
     var selectedCategoryId by remember(initialCategoryFilterId) {
         mutableStateOf(initialCategoryFilterId)
     }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showMonthYearPicker by remember { mutableStateOf(false) }
 
     val weekBounds = remember(anchorDayMillis) { rollingWeekBoundsEndingAt(anchorDayMillis) }
     val baseTransactions = remember(
@@ -120,15 +124,19 @@ fun TransactionsScreen(
         }
     }
 
+    val isSearchingAll = searchAllMonths && searchQuery.trim().isNotEmpty()
     val filtered = remember(
         baseTransactions,
+        uiState.allTransactions,
         uiState.categoriesById,
         searchQuery,
+        isSearchingAll,
         typeFilter,
         selectedCategoryId,
         strings
     ) {
-        baseTransactions.filter { tx ->
+        val source = if (isSearchingAll) uiState.allTransactions else baseTransactions
+        source.filter { tx ->
             val matchesType = typeFilter == null || tx.type == typeFilter?.name
             val matchesCat = selectedCategoryId == null || tx.categoryId == selectedCategoryId
             val q = searchQuery.trim().lowercase()
@@ -323,8 +331,15 @@ fun TransactionsScreen(
                                 .weight(1f)
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable { showDatePicker = true }
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                                .clickable {
+                                    if (viewMode == CashFlowGranularity.MONTHLY) {
+                                        showMonthYearPicker = true
+                                    } else {
+                                        showDatePicker = true
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 10.dp)
+                                .testTag("tx_period_label_btn"),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(
@@ -388,10 +403,11 @@ fun TransactionsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = when (viewMode) {
-                                    CashFlowGranularity.DAILY -> formatFullDate(anchorDayMillis, language)
-                                    CashFlowGranularity.WEEKLY -> formatWeekRange(weekBounds.first, weekBounds.second - 1L, language)
-                                    CashFlowGranularity.MONTHLY -> formatMonthYear(
+                                text = when {
+                                    isSearchingAll -> if (isBn) "সব মাস" else "All months"
+                                    viewMode == CashFlowGranularity.DAILY -> formatFullDate(anchorDayMillis, language)
+                                    viewMode == CashFlowGranularity.WEEKLY -> formatWeekRange(weekBounds.first, weekBounds.second - 1L, language)
+                                    else -> formatMonthYear(
                                         uiState.selectedYear,
                                         uiState.selectedMonthZeroBased,
                                         language
@@ -475,7 +491,10 @@ fun TransactionsScreen(
             item {
                 OutlinedTextField(
                     value = searchQuery,
-                    onValueChange = { searchQuery = it },
+                    onValueChange = {
+                        searchQuery = it
+                        if (it.isBlank()) searchAllMonths = false
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("tx_search_input"),
@@ -487,7 +506,12 @@ fun TransactionsScreen(
                     },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
+                            IconButton(
+                                onClick = {
+                                    searchQuery = ""
+                                    searchAllMonths = false
+                                }
+                            ) {
                                 Icon(imageVector = Icons.Rounded.Close, contentDescription = "Clear search")
                             }
                         }
@@ -501,6 +525,40 @@ fun TransactionsScreen(
                         unfocusedBorderColor = Color.Transparent
                     )
                 )
+                if (searchQuery.isNotBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = searchAllMonths,
+                            onClick = { searchAllMonths = !searchAllMonths },
+                            label = {
+                                Text(
+                                    if (isBn) "সব মাসে খুঁজুন" else "Search all months"
+                                )
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            border = null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier.testTag("tx_search_all_months_chip")
+                        )
+                        Text(
+                            text = if (isBn) "${filtered.size} টি ফলাফল" else "${filtered.size} ${if (filtered.size == 1) "match" else "matches"}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 4.dp)
+                        )
+                    }
+                }
             }
 
             // Horizontal pill filter bar (All, Expense, Income, Pick date, Categories)
@@ -595,23 +653,32 @@ fun TransactionsScreen(
                             if (isBn) "এই সপ্তাহে কোনো লেনদেন নেই" else "No transactions this week"
                         else -> strings.noTransactionsYet
                     }
+                    val canExpandSearch = searchQuery.isNotBlank() && !searchAllMonths
                     EmptyStateCard(
                         icon = Icons.Rounded.ReceiptLong,
                         title = emptyTitle,
-                        tip = strings.noTransactionsTip,
-                        actionLabel = if (baseTransactions.isEmpty()) {
-                            strings.addFirstTransaction
+                        tip = if (canExpandSearch) {
+                            if (isBn) "অন্য মাসের পুরোনো লেনদেন দেখতে সব মাসে খুঁজুন।"
+                            else "Try searching across all months to find older entries."
                         } else {
-                            strings.filterAll
+                            strings.noTransactionsTip
                         },
-                        onActionClick = if (baseTransactions.isEmpty()) {
-                            onQuickAdd
-                        } else {
-                            {
-                                typeFilter = null
-                                selectedCategoryId = null
-                                searchQuery = ""
-                                onClearInitialCategoryFilter()
+                        actionLabel = when {
+                            canExpandSearch -> if (isBn) "সব মাসে খুঁজুন" else "Search all months"
+                            baseTransactions.isEmpty() -> strings.addFirstTransaction
+                            else -> strings.filterAll
+                        },
+                        onActionClick = when {
+                            canExpandSearch -> { { searchAllMonths = true } }
+                            baseTransactions.isEmpty() -> onQuickAdd
+                            else -> {
+                                {
+                                    typeFilter = null
+                                    selectedCategoryId = null
+                                    searchQuery = ""
+                                    searchAllMonths = false
+                                    onClearInitialCategoryFilter()
+                                }
                             }
                         }
                     )
@@ -682,6 +749,18 @@ fun TransactionsScreen(
                 }
             }
         }
+    }
+
+    if (showMonthYearPicker) {
+        MonthYearPickerDialog(
+            selectedYear = uiState.selectedYear,
+            selectedMonthZeroBased = uiState.selectedMonthZeroBased,
+            language = language,
+            onDismiss = { showMonthYearPicker = false },
+            onSelect = { year, month ->
+                onSelectMonthYear(year, month)
+            }
+        )
     }
 
     if (showDatePicker) {

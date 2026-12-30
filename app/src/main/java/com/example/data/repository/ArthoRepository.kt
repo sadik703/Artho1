@@ -136,6 +136,22 @@ class ArthoRepository(
         return Result.success(Unit)
     }
 
+    suspend fun restoreTransaction(id: String): Result<Unit> {
+        val existing = localDb.transactionDao().getById(id)
+            ?: return Result.failure(IllegalStateException("Transaction not found"))
+        val now = System.currentTimeMillis()
+        val restored = existing.copy(
+            deletedAtMillis = null,
+            updatedAtMillis = now,
+            syncStatus = initialSyncStatus()
+        )
+        localDb.withTransaction {
+            localDb.transactionDao().upsert(restored)
+            enqueue(SyncEntityType.TRANSACTION, id, SyncOperation.UPSERT, now)
+        }
+        return Result.success(Unit)
+    }
+
     suspend fun saveBudget(
         existingId: String?,
         categoryId: String?,
@@ -181,6 +197,48 @@ class ArthoRepository(
             enqueue(SyncEntityType.BUDGET, id, SyncOperation.DELETE, now)
         }
         return Result.success(Unit)
+    }
+
+    suspend fun copyBudgetsFromMonth(
+        sourceYearMonth: String,
+        targetYearMonth: String
+    ): Result<Int> {
+        if (sourceYearMonth == targetYearMonth) return Result.success(0)
+        val allActive = localDb.budgetDao().getAllIncludingDeleted()
+            .filter { it.deletedAtMillis == null }
+        val sourceBudgets = allActive.filter { it.yearMonth == sourceYearMonth }
+        if (sourceBudgets.isEmpty()) return Result.success(0)
+
+        val existingTargetKeys = allActive
+            .filter { it.yearMonth == targetYearMonth }
+            .map { it.categoryId ?: "__OVERALL__" }
+            .toSet()
+
+        val toCopy = sourceBudgets.filter { (it.categoryId ?: "__OVERALL__") !in existingTargetKeys }
+        if (toCopy.isEmpty()) return Result.success(0)
+
+        val now = System.currentTimeMillis()
+        localDb.withTransaction {
+            for (src in toCopy) {
+                val id = UUID.randomUUID().toString()
+                val copyEntity = BudgetEntity(
+                    id = id,
+                    categoryId = src.categoryId,
+                    amountMinor = src.amountMinor,
+                    currencyCode = src.currencyCode,
+                    yearMonth = targetYearMonth,
+                    alertThresholdPercent = src.alertThresholdPercent,
+                    createdAtMillis = now,
+                    updatedAtMillis = now,
+                    deletedAtMillis = null,
+                    syncStatus = initialSyncStatus(),
+                    cloudSynced = false
+                )
+                localDb.budgetDao().upsert(copyEntity)
+                enqueue(SyncEntityType.BUDGET, id, SyncOperation.UPSERT, now)
+            }
+        }
+        return Result.success(toCopy.size)
     }
 
     suspend fun saveSavingsGoal(
@@ -335,6 +393,36 @@ class ArthoRepository(
             enqueue(SyncEntityType.CATEGORY, id, SyncOperation.UPSERT, now)
         }
         return Result.success(id)
+    }
+
+    suspend fun updateCustomCategory(
+        categoryId: String,
+        name: String,
+        type: TransactionType,
+        iconKey: String,
+        colorHex: Long
+    ): Result<Unit> {
+        val cat = localDb.categoryDao().getById(categoryId)
+            ?: return Result.failure(IllegalStateException("Category not found"))
+        if (cat.isDefault) {
+            return Result.failure(IllegalArgumentException("Default categories cannot be edited"))
+        }
+        val trimmed = name.trim().take(64)
+        if (trimmed.isBlank()) return Result.failure(IllegalArgumentException("Category name required"))
+        val now = System.currentTimeMillis()
+        localDb.withTransaction {
+            localDb.categoryDao().upsert(
+                cat.copy(
+                    customName = trimmed,
+                    type = type.name,
+                    iconKey = iconKey,
+                    colorHex = colorHex,
+                    updatedAtMillis = now
+                )
+            )
+            enqueue(SyncEntityType.CATEGORY, categoryId, SyncOperation.UPSERT, now)
+        }
+        return Result.success(Unit)
     }
 
     suspend fun deleteCustomCategory(categoryId: String): Result<Unit> {

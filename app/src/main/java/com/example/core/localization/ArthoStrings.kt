@@ -738,6 +738,14 @@ fun formatShortMonth(monthZeroBased: Int, language: ArthoLanguage): String {
     }
 }
 
+fun formatMonthOption(monthZeroBased: Int, language: ArthoLanguage): String {
+    val safeMonth = monthZeroBased.coerceIn(0, 11)
+    return when (language) {
+        ArthoLanguage.EN -> englishMonths[safeMonth]
+        ArthoLanguage.BN -> banglaMonths[safeMonth]
+    }
+}
+
 fun formatDateHeader(epochMillis: Long, strings: ArthoStrings, language: ArthoLanguage): String {
     val cal = Calendar.getInstance().apply { timeInMillis = epochMillis }
     val todayCal = Calendar.getInstance()
