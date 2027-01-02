@@ -5,7 +5,9 @@ import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -327,6 +329,53 @@ fun ArthoApp(
         }
     }
 
+    // Track OS-level notification state (refreshed when returning from system Settings)
+    var systemNotificationsEnabled by remember {
+        mutableStateOf(BudgetAlertNotifier.hasNotificationPermission(context))
+    }
+
+    DisposableEffect(lifecycleOwner, uiState.preferences.dailyReminderEnabled, uiState.preferences.dailyReminderHour, uiState.preferences.dailyReminderMinute, uiState.preferences.language) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val allowed = BudgetAlertNotifier.hasNotificationPermission(context)
+                systemNotificationsEnabled = allowed
+                if (allowed && uiState.isReady && uiState.preferences.dailyReminderEnabled) {
+                    DailyReminderScheduler.scheduleDaily(
+                        context = context,
+                        hour = uiState.preferences.dailyReminderHour,
+                        minute = uiState.preferences.dailyReminderMinute,
+                        language = uiState.preferences.language
+                    )
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun openSystemNotificationSettings() {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+        } else {
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null)
+            )
+        }
+        runCatching { context.startActivity(intent) }.onFailure {
+            runCatching {
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", context.packageName, null)
+                    )
+                )
+            }
+        }
+    }
+
     // Runtime notification permission flow for Android 13+ Budget Alerts & Daily Reminder
     var pendingNotificationTarget by remember { mutableStateOf("budget_alerts") }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -334,35 +383,93 @@ fun ArthoApp(
     ) { granted ->
         val isBn = uiState.preferences.language.name == "BN"
         val target = pendingNotificationTarget
+        systemNotificationsEnabled = granted && BudgetAlertNotifier.hasNotificationPermission(context)
         if (granted) {
-            if (target == "daily_reminder") {
+            when (target) {
+                "auto_setup" -> {
+                    BudgetAlertNotifier.ensureChannel(context, strings)
+                    DailyReminderScheduler.scheduleDaily(
+                        context = context,
+                        hour = uiState.preferences.dailyReminderHour,
+                        minute = uiState.preferences.dailyReminderMinute,
+                        language = uiState.preferences.language
+                    )
+                    viewModel.setBudgetAlertsEnabled(true)
+                    viewModel.setDailyReminderEnabled(true)
+                }
+                "daily_reminder" -> {
+                    DailyReminderScheduler.scheduleDaily(
+                        context = context,
+                        hour = uiState.preferences.dailyReminderHour,
+                        minute = uiState.preferences.dailyReminderMinute,
+                        language = uiState.preferences.language
+                    )
+                    viewModel.setDailyReminderEnabled(true)
+                    val t = DailyReminderScheduler.formatReminderTime(
+                        uiState.preferences.dailyReminderHour,
+                        uiState.preferences.dailyReminderMinute,
+                        uiState.preferences.language
+                    )
+                    viewModel.showMessage(
+                        if (isBn) "দৈনিক রিমাইন্ডার চালু: $t" else "Daily reminder set for $t"
+                    )
+                }
+                else -> {
+                    BudgetAlertNotifier.ensureChannel(context, strings)
+                    viewModel.setBudgetAlertsEnabled(true)
+                    viewModel.showMessage(strings.budgetAlertsEnabledMsg)
+                }
+            }
+        } else {
+            when (target) {
+                "auto_setup" -> {
+                    viewModel.setBudgetAlertsEnabled(false)
+                    viewModel.setDailyReminderEnabled(false)
+                    viewModel.showMessage(strings.budgetAlertsDeniedMsg)
+                }
+                "daily_reminder" -> {
+                    viewModel.setDailyReminderEnabled(false)
+                    viewModel.showMessage(strings.budgetAlertsDeniedMsg)
+                }
+                else -> {
+                    viewModel.setBudgetAlertsEnabled(false)
+                    viewModel.showMessage(strings.budgetAlertsDeniedMsg)
+                }
+            }
+        }
+    }
+
+    // Automatically prompt once after onboarding (or first launch) and schedule defaults when allowed
+    LaunchedEffect(
+        uiState.isReady,
+        uiState.preferences.onboardingCompleted,
+        isAppLocked,
+        uiState.preferences.notificationPermissionPrompted
+    ) {
+        if (!uiState.isReady || !uiState.preferences.onboardingCompleted || isAppLocked) {
+            return@LaunchedEffect
+        }
+        val allowed = BudgetAlertNotifier.hasNotificationPermission(context)
+        systemNotificationsEnabled = allowed
+        if (allowed) {
+            BudgetAlertNotifier.ensureChannel(context, strings)
+            if (uiState.preferences.dailyReminderEnabled) {
                 DailyReminderScheduler.scheduleDaily(
                     context = context,
                     hour = uiState.preferences.dailyReminderHour,
                     minute = uiState.preferences.dailyReminderMinute,
                     language = uiState.preferences.language
                 )
-                viewModel.setDailyReminderEnabled(true)
-                val t = DailyReminderScheduler.formatReminderTime(
-                    uiState.preferences.dailyReminderHour,
-                    uiState.preferences.dailyReminderMinute,
-                    uiState.preferences.language
-                )
-                viewModel.showMessage(
-                    if (isBn) "দৈনিক রিমাইন্ডার চালু: $t" else "Daily reminder set for $t"
-                )
-            } else {
-                BudgetAlertNotifier.ensureChannel(context, strings)
-                viewModel.setBudgetAlertsEnabled(true)
-                viewModel.showMessage(strings.budgetAlertsEnabledMsg)
             }
-        } else {
-            if (target == "daily_reminder") {
-                viewModel.setDailyReminderEnabled(false)
-            } else {
-                viewModel.setBudgetAlertsEnabled(false)
+        } else if (!uiState.preferences.notificationPermissionPrompted &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        ) {
+            delay(350L)
+            if (!BudgetAlertNotifier.hasNotificationPermission(context)) {
+                viewModel.setNotificationPermissionPrompted(true)
+                pendingNotificationTarget = "auto_setup"
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
-            viewModel.showMessage(strings.budgetAlertsDeniedMsg)
         }
     }
 
@@ -664,6 +771,8 @@ fun ArthoApp(
                     onToggleDailyReminder = ::toggleDailyReminder,
                     onSelectDailyReminderTime = ::selectDailyReminderTime,
                     onToggleAppLock = ::toggleAppLock,
+                    notificationsBlockedInSystem = !systemNotificationsEnabled,
+                    onOpenSystemNotificationSettings = ::openSystemNotificationSettings,
                     snackbarHostState = snackbarHostState
                 )
                 return@ArthoTheme

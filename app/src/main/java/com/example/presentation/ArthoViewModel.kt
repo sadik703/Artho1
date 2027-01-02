@@ -433,6 +433,12 @@ class ArthoViewModel(
         }
     }
 
+    fun setNotificationPermissionPrompted(prompted: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setNotificationPermissionPrompted(prompted)
+        }
+    }
+
     fun onAuthStateChanged(user: FirebaseUser?) {
         val previousUid = authUidFlow.value
         authUidFlow.value = user?.uid

@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -144,6 +145,8 @@ fun SettingsScreen(
     onToggleDailyReminder: (Boolean) -> Unit = {},
     onSelectDailyReminderTime: (hour: Int, minute: Int) -> Unit = { _, _ -> },
     onToggleAppLock: (Boolean) -> Unit = {},
+    notificationsBlockedInSystem: Boolean = false,
+    onOpenSystemNotificationSettings: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     BackHandler(onBack = onBack)
@@ -623,6 +626,52 @@ fun SettingsScreen(
                             }
 
                             HairlineDivider()
+
+                            if (notificationsBlockedInSystem) {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_notifications_blocked_banner"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.NotificationsOff,
+                                            contentDescription = if (isBn) "নোটিফিকেশন বন্ধ" else "Notifications off",
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = if (isBn) {
+                                                "ফোনের সেটিংসে নোটিফিকেশন বন্ধ আছে। সতর্কবার্তা ও রিমাইন্ডার পেতে চালু করুন।"
+                                            } else {
+                                                "Notifications are off in phone settings. Turn them on to receive alerts and reminders."
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(
+                                            onClick = onOpenSystemNotificationSettings,
+                                            modifier = Modifier.testTag("settings_open_notification_settings_btn")
+                                        ) {
+                                            Text(
+                                                text = if (isBn) "চালু করুন" else "Settings",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                }
+                            }
 
                             Row(
                                 modifier = Modifier

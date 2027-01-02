@@ -29,14 +29,15 @@ data class UserPreferences(
     val dismissedUpdateVersion: String = "",
     val lastUpdateCheckMillis: Long = 0L,
     val homeHeroTab: Int = -1,
-    val budgetAlertsEnabled: Boolean = false,
+    val budgetAlertsEnabled: Boolean = true,
     val notifiedBudgetAlertKeys: Set<String> = emptySet(),
     val accentPalette: AccentPalette = AccentPalette.EMERALD,
     val hideAmounts: Boolean = false,
     val appLockEnabled: Boolean = false,
-    val dailyReminderEnabled: Boolean = false,
+    val dailyReminderEnabled: Boolean = true,
     val dailyReminderHour: Int = 21,
-    val dailyReminderMinute: Int = 0
+    val dailyReminderMinute: Int = 0,
+    val notificationPermissionPrompted: Boolean = false
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -59,6 +60,7 @@ class UserPreferencesRepository(private val context: Context) {
         val DAILY_REMINDER_ENABLED = booleanPreferencesKey("daily_reminder_enabled")
         val DAILY_REMINDER_HOUR = intPreferencesKey("daily_reminder_hour")
         val DAILY_REMINDER_MINUTE = intPreferencesKey("daily_reminder_minute")
+        val NOTIFICATION_PERMISSION_PROMPTED = booleanPreferencesKey("notification_permission_prompted")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.arthoDataStore.data.map { prefs ->
@@ -72,14 +74,15 @@ class UserPreferencesRepository(private val context: Context) {
             dismissedUpdateVersion = prefs[Keys.DISMISSED_UPDATE_VERSION].orEmpty(),
             lastUpdateCheckMillis = prefs[Keys.LAST_UPDATE_CHECK_MILLIS] ?: 0L,
             homeHeroTab = prefs[Keys.HOME_HERO_TAB] ?: -1,
-            budgetAlertsEnabled = prefs[Keys.BUDGET_ALERTS_ENABLED] ?: false,
+            budgetAlertsEnabled = prefs[Keys.BUDGET_ALERTS_ENABLED] ?: true,
             notifiedBudgetAlertKeys = prefs[Keys.NOTIFIED_BUDGET_ALERT_KEYS].orEmpty(),
             accentPalette = AccentPalette.fromCode(prefs[Keys.ACCENT_PALETTE]),
             hideAmounts = prefs[Keys.HIDE_AMOUNTS] ?: false,
             appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
-            dailyReminderEnabled = prefs[Keys.DAILY_REMINDER_ENABLED] ?: false,
+            dailyReminderEnabled = prefs[Keys.DAILY_REMINDER_ENABLED] ?: true,
             dailyReminderHour = (prefs[Keys.DAILY_REMINDER_HOUR] ?: 21).coerceIn(0, 23),
-            dailyReminderMinute = (prefs[Keys.DAILY_REMINDER_MINUTE] ?: 0).coerceIn(0, 59)
+            dailyReminderMinute = (prefs[Keys.DAILY_REMINDER_MINUTE] ?: 0).coerceIn(0, 59),
+            notificationPermissionPrompted = prefs[Keys.NOTIFICATION_PERMISSION_PROMPTED] ?: false
         )
     }
 
@@ -148,5 +151,9 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.DAILY_REMINDER_HOUR] = hour.coerceIn(0, 23)
             it[Keys.DAILY_REMINDER_MINUTE] = minute.coerceIn(0, 59)
         }
+    }
+
+    suspend fun setNotificationPermissionPrompted(prompted: Boolean) {
+        context.arthoDataStore.edit { it[Keys.NOTIFICATION_PERMISSION_PROMPTED] = prompted }
     }
 }
