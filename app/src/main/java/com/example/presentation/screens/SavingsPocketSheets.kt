@@ -33,7 +33,7 @@ import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -91,7 +91,7 @@ internal val SavingsPocketPresets = listOf(
     PocketPreset("bank", "Bank", "ব্যাংক", Icons.Rounded.AccountBalance, 0xFF1D4E89),
     PocketPreset("bkash", "bKash / MFS", "বিকাশ / এমএফএস", Icons.Rounded.PhoneAndroid, 0xFFD81B60),
     PocketPreset("cash", "Cash", "নগদ", Icons.Rounded.Payments, 0xFF2E7D32),
-    PocketPreset("dps", "DPS / FDR", "ডিপিএস / এফডিআর", Icons.Rounded.TrendingUp, 0xFF5C4B99),
+    PocketPreset("dps", "DPS / FDR", "ডিপিএস / এফডিআর", Icons.AutoMirrored.Rounded.TrendingUp, 0xFF5C4B99),
     PocketPreset("emergency", "Emergency", "জরুরি তহবিল", Icons.Rounded.HealthAndSafety, 0xFFC25934),
     PocketPreset("general", "General", "সাধারণ সঞ্চয়", Icons.Rounded.AccountBalanceWallet, 0xFF113D31)
 )

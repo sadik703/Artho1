@@ -31,7 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.PieChart
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -39,7 +39,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -83,7 +82,6 @@ import com.example.presentation.components.MonthYearPickerDialog
 import com.example.presentation.components.TransactionRowCard
 import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.LocalArthoColors
-import java.util.Calendar
 
 @Composable
 fun HomeScreen(
@@ -563,7 +561,7 @@ fun HomeScreen(
             if (recentTransactions.isEmpty()) {
                 item {
                     EmptyStateCard(
-                        icon = Icons.Rounded.ReceiptLong,
+                        icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                         title = strings.noTransactionsYet,
                         tip = strings.noTransactionsTip,
                         actionLabel = strings.addFirstTransaction,

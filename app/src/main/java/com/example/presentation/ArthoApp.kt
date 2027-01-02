@@ -36,12 +36,12 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PieChart
-import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PieChart
-import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -830,7 +830,7 @@ fun ArthoApp(
 
             val tabs = listOf(
                 NavTabMeta(ArthoTab.HOME, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
-                NavTabMeta(ArthoTab.TRANSACTIONS, Icons.Filled.ReceiptLong, Icons.Outlined.ReceiptLong, "nav_transactions"),
+                NavTabMeta(ArthoTab.TRANSACTIONS, Icons.AutoMirrored.Filled.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong, "nav_transactions"),
                 NavTabMeta(ArthoTab.BUDGETS, Icons.Filled.PieChart, Icons.Outlined.PieChart, "nav_budgets"),
                 NavTabMeta(ArthoTab.GOALS, Icons.Filled.AccountBalance, Icons.Outlined.AccountBalance, "nav_goals"),
                 NavTabMeta(ArthoTab.INSIGHTS, Icons.Filled.Assessment, Icons.Outlined.Assessment, "nav_insights")

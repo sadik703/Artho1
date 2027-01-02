@@ -16,10 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
@@ -31,7 +27,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -51,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import com.example.core.localization.LocalArthoStrings
 import com.example.core.localization.formatFullDate
 import com.example.core.localization.formatMoneyMinor
-import com.example.core.localization.formatMonthYear
 import com.example.core.localization.iconForCategoryKey
 import com.example.core.localization.resolveCategoryLabel
 import com.example.core.localization.syncStateLabel
@@ -62,56 +56,6 @@ import com.example.domain.model.CurrencyDisplayMode
 import com.example.domain.model.SyncBannerState
 import com.example.domain.model.TransactionType
 import com.example.ui.theme.LocalArthoColors
-
-@Composable
-fun MonthSelectorBar(
-    year: Int,
-    monthZeroBased: Int,
-    language: ArthoLanguage,
-    onPrevMonth: () -> Unit,
-    onNextMonth: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            IconButton(
-                onClick = onPrevMonth,
-                modifier = Modifier.testTag("prev_month_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                    contentDescription = "Previous month"
-                )
-            }
-            Text(
-                text = formatMonthYear(year, monthZeroBased, language),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.SemiBold
-            )
-            IconButton(
-                onClick = onNextMonth,
-                modifier = Modifier.testTag("next_month_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = "Next month"
-                )
-            }
-        }
-    }
-}
 
 @Composable
 fun SyncStatusChip(
@@ -291,31 +235,6 @@ fun CategoryIconBadge(
             contentDescription = null,
             tint = tintColor,
             modifier = Modifier.size(iconSizeDp.dp)
-        )
-    }
-}
-
-@Composable
-fun CategoryLetterBadge(
-    label: String,
-    isIncome: Boolean = false,
-    sizeDp: Int = 40
-) {
-    val bg = if (isIncome) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
-    val fg = if (isIncome) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
-    val letter = label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "•"
-    Box(
-        modifier = Modifier
-            .size(sizeDp.dp)
-            .clip(CircleShape)
-            .background(bg),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = letter,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = fg
         )
     }
 }

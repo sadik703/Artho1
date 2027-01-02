@@ -26,7 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.PieChart
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -197,7 +197,7 @@ fun OnboardingScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     WelcomeFeaturePill(
-                        icon = Icons.Rounded.ReceiptLong,
+                        icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                         text = if (isBn) "দৈনিক আয় ও খরচ দ্রুত হিসাব করুন" else "Log daily income & expenses in seconds"
                     )
                     WelcomeFeaturePill(

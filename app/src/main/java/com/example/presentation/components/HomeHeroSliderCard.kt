@@ -19,11 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PieChart
-import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -226,7 +225,7 @@ fun HomeHeroSliderCard(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
                         Icon(
-                            imageVector = if (isOnCashFlow) Icons.Rounded.ShowChart else Icons.Rounded.PieChart,
+                            imageVector = if (isOnCashFlow) Icons.AutoMirrored.Rounded.ShowChart else Icons.Rounded.PieChart,
                             contentDescription = if (isOnCashFlow) strings.cashFlowTrendTitle else strings.navBudgets,
                             tint = semantic.goldAccent,
                             modifier = Modifier.size(15.dp)
@@ -522,8 +521,8 @@ private fun BudgetRemainingHeroContent(
 
     val activeBudget: BudgetUiItem = remember(uiState.budgets, selectedPeriod, overallWeekly, overallMonthly) {
         when {
-            hasBothOveralls && selectedPeriod == BudgetPeriod.WEEKLY.name -> overallWeekly!!
-            hasBothOveralls -> overallMonthly!!
+            overallWeekly != null && overallMonthly != null && selectedPeriod == BudgetPeriod.WEEKLY.name -> overallWeekly
+            overallWeekly != null && overallMonthly != null -> overallMonthly
             overallWeekly != null -> overallWeekly
             overallMonthly != null -> overallMonthly
             else -> uiState.budgets.maxByOrNull { it.computation.rawPercentage } ?: uiState.budgets.first()
